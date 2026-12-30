@@ -41,11 +41,12 @@ from ebn.ops import (
 from ebn.utils import set_seed
 
 
-def _assert_exact_zero_grad(param: nn.Parameter, label: str = "") -> None:
+def _assert_exact_zero_grad(param: nn.Parameter, label: str = "", slice_idx: int | None = None) -> None:
     if param.grad is None:
         return
-    assert torch.equal(param.grad, torch.zeros_like(param.grad)), (
-        f"Expected exact 0.0 gradient for {label}, got max abs = {param.grad.abs().max().item():.3e}"
+    g = param.grad[slice_idx] if slice_idx is not None else param.grad
+    assert torch.equal(g, torch.zeros_like(g)), (
+        f"Expected exact 0.0 gradient for {label}, got max abs = {g.abs().max().item():.3e}"
     )
 
 
@@ -175,7 +176,8 @@ def test_proposition1_exact_zero_gradient_isolation_vector_ebn() -> None:
     # Push specialist `inactive_k` autoencoder far off manifold so its E_k is large and
     # Sparsemax naturally assigns w_{t, inactive_k} == 0.0 on all steps without any mask!
     with torch.no_grad():
-        model.specialists[inactive_k].ae_mu.fill_(50.0)
+        assert model.specialists.ae_mu is not None
+        model.specialists.ae_mu[inactive_k].fill_(50.0)
 
     x = torch.randn(16, cfg.input_dim)
     y = torch.randn(16, cfg.output_dim)
@@ -194,17 +196,17 @@ def test_proposition1_exact_zero_gradient_isolation_vector_ebn() -> None:
     losses = loss_fn(out, y)
     losses["loss"].backward()
 
-    for idx, p in enumerate(model.specialists[inactive_k].action_parameters()):
-        _assert_exact_zero_grad(p, f"natural-zero specialist[{inactive_k}].action[{idx}]")
-    for idx, p in enumerate(model.specialists[inactive_k].ae_parameters()):
-        _assert_exact_zero_grad(p, f"natural-zero specialist[{inactive_k}].ae[{idx}]")
+    for idx, p in enumerate(model.specialists.action_parameters()):
+        _assert_exact_zero_grad(p, f"natural-zero specialist[{inactive_k}].action[{idx}]", slice_idx=inactive_k)
+    for idx, p in enumerate(model.specialists.ae_parameters()):
+        _assert_exact_zero_grad(p, f"natural-zero specialist[{inactive_k}].ae[{idx}]", slice_idx=inactive_k)
 
     # Non-vacuity: active specialist MUST have strictly non-zero grads on BOTH action and AE
     act_grad_norm = sum(
-        p.grad.abs().sum().item() for p in model.specialists[active_k].action_parameters() if p.grad is not None
+        p.grad[active_k].abs().sum().item() for p in model.specialists.action_parameters() if p.grad is not None
     )
     ae_grad_norm = sum(
-        p.grad.abs().sum().item() for p in model.specialists[active_k].ae_parameters() if p.grad is not None
+        p.grad[active_k].abs().sum().item() for p in model.specialists.ae_parameters() if p.grad is not None
     )
     assert act_grad_norm > 0.0, "Active specialist action gradients unexpectedly zero"
     assert ae_grad_norm > 0.0, "Active specialist AE gradients unexpectedly zero"
@@ -217,10 +219,10 @@ def test_proposition1_exact_zero_gradient_isolation_vector_ebn() -> None:
     assert (out2["weights"][:, :, 4] == 0.0).all()
     loss_fn(out2, y)["loss"].backward()
     for dead_k in (0, 4):
-        for idx, p in enumerate(model2.specialists[dead_k].action_parameters()):
-            _assert_exact_zero_grad(p, f"knockout specialist[{dead_k}].action[{idx}]")
-        for idx, p in enumerate(model2.specialists[dead_k].ae_parameters()):
-            _assert_exact_zero_grad(p, f"knockout specialist[{dead_k}].ae[{idx}]")
+        for idx, p in enumerate(model2.specialists.action_parameters()):
+            _assert_exact_zero_grad(p, f"knockout specialist[{dead_k}].action[{idx}]", slice_idx=dead_k)
+        for idx, p in enumerate(model2.specialists.ae_parameters()):
+            _assert_exact_zero_grad(p, f"knockout specialist[{dead_k}].ae[{idx}]", slice_idx=dead_k)
 
     # --- Case C: DP-Means/ART Vigilance mode active (exact zero isolation preserved) ---
     cfg_vig = EBNConfig(
@@ -238,16 +240,17 @@ def test_proposition1_exact_zero_gradient_isolation_vector_ebn() -> None:
     model_vig = ExecutiveBiddingNetwork(cfg_vig)
     # Mark specialist 2 as mature & off-manifold so vigilance recruits virgin specialist 0
     with torch.no_grad():
+        assert model_vig.specialists.ae_mu is not None
         model_vig.spec_usage_count[2] = 500.0
-        model_vig.specialists[2].ae_mu.fill_(25.0)
+        model_vig.specialists.ae_mu[2].fill_(25.0)
     model_vig.zero_grad(set_to_none=True)
     out_vig = model_vig(x)
     assert (out_vig["weights"][:, :, 2] == 0.0).all(), "Mature off-manifold specialist was not zeroed under vigilance"
     loss_fn(out_vig, y)["loss"].backward()
-    for idx, p in enumerate(model_vig.specialists[2].action_parameters()):
-        _assert_exact_zero_grad(p, f"vigilance-zero specialist[2].action[{idx}]")
-    for idx, p in enumerate(model_vig.specialists[2].ae_parameters()):
-        _assert_exact_zero_grad(p, f"vigilance-zero specialist[2].ae[{idx}]")
+    for idx, p in enumerate(model_vig.specialists.action_parameters()):
+        _assert_exact_zero_grad(p, f"vigilance-zero specialist[2].action[{idx}]", slice_idx=2)
+    for idx, p in enumerate(model_vig.specialists.ae_parameters()):
+        _assert_exact_zero_grad(p, f"vigilance-zero specialist[2].ae[{idx}]", slice_idx=2)
 
 
 def test_proposition1_exact_zero_gradient_isolation_grid_ebn() -> None:
@@ -326,15 +329,13 @@ def test_proposition2_no_encoder_collapse_and_no_task_to_ae_leak() -> None:
         _assert_exact_zero_grad(p, f"L_energy -> executive.{name}")
     for name, p in model.readout.named_parameters():
         _assert_exact_zero_grad(p, f"L_energy -> readout.{name}")
-    for k, spec in enumerate(model.specialists):
-        for idx, p in enumerate(spec.action_parameters()):
-            _assert_exact_zero_grad(p, f"L_energy -> specialist[{k}].action[{idx}]")
+    for idx, p in enumerate(model.specialists.action_parameters()):
+        _assert_exact_zero_grad(p, f"L_energy -> specialists.action[{idx}]")
 
     # Non-vacuity: AE parameters MUST receive strictly non-zero gradient from L_energy
     total_ae_grad = sum(
         p.grad.abs().sum().item()
-        for spec in model.specialists
-        for p in spec.ae_parameters()
+        for p in model.specialists.ae_parameters()
         if p.grad is not None
     )
     assert total_ae_grad > 0.0, "L_energy produced zero gradient on all specialist autoencoders"
@@ -351,9 +352,8 @@ def test_proposition2_no_encoder_collapse_and_no_task_to_ae_leak() -> None:
     )
     loss_no_energy(out2, y)["loss"].backward()
 
-    for k, spec in enumerate(model.specialists):
-        for idx, p in enumerate(spec.ae_parameters()):
-            _assert_exact_zero_grad(p, f"L_task+ponder+balance -> specialist[{k}].ae[{idx}]")
+    for idx, p in enumerate(model.specialists.ae_parameters()):
+        _assert_exact_zero_grad(p, f"L_task+ponder+balance -> specialists.ae[{idx}]")
 
     # Non-vacuity: encoder, executive, readout must have non-zero grads
     enc_grad = sum(p.grad.abs().sum().item() for p in model.encoder.parameters() if p.grad is not None)
@@ -370,10 +370,9 @@ def test_zero_init_film_identity_and_ablation_modes() -> None:
     # Zero-initialized FiLM must act as exact identity at init regardless of g
     z = torch.randn(8, 32)
     g_random = torch.randn(8, cfg.mod_dim) * 10.0
-    for spec in v5.specialists:
-        dz_none = spec.propose_action(z, None)
-        dz_mod = spec.propose_action(z, g_random)
-        assert torch.equal(dz_none, dz_mod), "Zero-init FiLM is not exact identity at initialization"
+    dz_none = v5.specialists.propose_actions(z, None)
+    dz_mod = v5.specialists.propose_actions(z, g_random)
+    assert torch.equal(dz_none, dz_mod), "Zero-init FiLM is not exact identity at initialization"
 
     # All ablation modes V2, V3, V4, V5, V5-no-conflict run cleanly forward & backward
     x = torch.randn(8, 8)

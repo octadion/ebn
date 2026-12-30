@@ -23,7 +23,16 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
 
-from ebn.model import EBNConfig, ExecutiveBiddingNetwork, GridEBN, GridEBNConfig, LocalSpecialist, _logit, _safe_num_groups
+from ebn.model import (
+    BatchedLocalSpecialists,
+    EBNConfig,
+    ExecutiveBiddingNetwork,
+    GridEBN,
+    GridEBNConfig,
+    LocalSpecialist,
+    _logit,
+    _safe_num_groups,
+)
 from ebn.ops import compute_halting_distribution, normalized_usage_entropy, sparsemax
 from ebn.utils import count_parameters
 
@@ -166,6 +175,8 @@ class StaticTransformer(nn.Module):
 
 
 class _TopKMoELayer(nn.Module):
+    """Vectorized Top-k MoE layer (fused batched expert GEMMs + exact FLOP accounting)."""
+
     def __init__(
         self,
         d_model: int,
@@ -176,25 +187,35 @@ class _TopKMoELayer(nn.Module):
         super().__init__()
         self.d_model = d_model
         self.num_experts = num_experts
+        self.expert_hidden_dim = expert_hidden_dim
         self.top_k = min(top_k, num_experts)
         self.norm = nn.LayerNorm(d_model)
         self.router = nn.Linear(d_model, num_experts)
-        self.experts = nn.ModuleList(
-            [
-                nn.Sequential(
-                    nn.Linear(d_model, expert_hidden_dim),
-                    nn.GELU(),
-                    nn.Linear(expert_hidden_dim, d_model),
-                )
-                for _ in range(num_experts)
-            ]
-        )
+
+        self.exp_w1 = nn.Parameter(torch.empty(num_experts, expert_hidden_dim, d_model))
+        self.exp_b1 = nn.Parameter(torch.empty(num_experts, expert_hidden_dim))
+        self.exp_w2 = nn.Parameter(torch.empty(num_experts, d_model, expert_hidden_dim))
+        self.exp_b2 = nn.Parameter(torch.empty(num_experts, d_model))
+        b1 = 1.0 / math.sqrt(d_model)
+        b2 = 1.0 / math.sqrt(expert_hidden_dim)
+        nn.init.uniform_(self.exp_w1, -b1, b1)
+        nn.init.uniform_(self.exp_b1, -b1, b1)
+        nn.init.uniform_(self.exp_w2, -b2, b2)
+        nn.init.uniform_(self.exp_b2, -b2, b2)
+        self._last_extra_flops: int = 0
+
+    def reset_flops(self) -> None:
+        self._last_extra_flops = 0
+
+    def extra_flops_last_forward(self) -> int:
+        return self._last_extra_flops
 
     def forward(
         self,
         x: Tensor,
         active_mask: Optional[Tensor] = None,
     ) -> Tuple[Tensor, Tensor, Tensor]:
+        b = x.size(0)
         h = self.norm(x)
         logits = self.router(h)  # (B, K)
         if active_mask is not None:
@@ -215,7 +236,25 @@ class _TopKMoELayer(nn.Module):
         weights = torch.zeros_like(probs)
         weights.scatter_(dim=-1, index=topk_idx, src=topk_w)
 
-        expert_outs = torch.stack([exp(h) for exp in self.experts], dim=1)  # (B, K, D)
+        h_mid = F.gelu(
+            F.linear(
+                h,
+                self.exp_w1.reshape(self.num_experts * self.expert_hidden_dim, self.d_model),
+                self.exp_b1.reshape(-1),
+            ).view(b, self.num_experts, self.expert_hidden_dim)
+        )
+        expert_outs = (
+            torch.bmm(h_mid.transpose(0, 1), self.exp_w2.transpose(1, 2)).transpose(0, 1)
+            + self.exp_b2.unsqueeze(0)
+        )
+        self._last_extra_flops += int(
+            b * self.num_experts * (
+                2 * self.d_model * self.expert_hidden_dim
+                + self.expert_hidden_dim
+                + 2 * self.expert_hidden_dim * self.d_model
+                + self.d_model
+            )
+        )
         agg = (weights.unsqueeze(-1) * expert_outs).sum(dim=1)
 
         # Switch-style auxiliary load-balancing loss
@@ -279,6 +318,7 @@ class TopKMoE(nn.Module):
         weights_list = []
         aux_total = x.new_zeros(())
         for layer in self.layers:
+            layer.reset_flops()
             h, w, aux = layer(h, active_mask=active_mask)
             weights_list.append(w)
             aux_total = aux_total + aux
@@ -367,6 +407,7 @@ class LoopedTopKMoE(nn.Module):
         step_preds = []
         weights_list = []
         aux_total = x.new_zeros(())
+        self.moe_layer.reset_flops()
 
         for t in range(t_max):
             z_in = z
@@ -440,18 +481,14 @@ class OpenLoopAEMoE(nn.Module):
         )
         self.step_proj = nn.Linear(step_input_dim, d_model) if step_input_dim > 0 else None
         self.step_norm = nn.LayerNorm(d_model) if step_input_dim > 0 else None
-        self.specialists = nn.ModuleList(
-            [
-                LocalSpecialist(
-                    d_model=d_model,
-                    bottleneck_dim=bottleneck_dim,
-                    hidden_dim=specialist_hidden_dim,
-                    mod_dim=0,
-                    use_bidding=True,
-                    use_film=False,
-                )
-                for _ in range(num_specialists)
-            ]
+        self.specialists = BatchedLocalSpecialists(
+            num_specialists=num_specialists,
+            d_model=d_model,
+            bottleneck_dim=bottleneck_dim,
+            hidden_dim=specialist_hidden_dim,
+            mod_dim=0,
+            use_bidding=True,
+            use_film=False,
         )
         self.workspace_norm = nn.LayerNorm(d_model)
         self.readout = nn.Linear(d_model, output_dim)
@@ -487,8 +524,9 @@ class OpenLoopAEMoE(nn.Module):
         if self.step_proj is not None and self.step_norm is not None and step_inputs is not None:
             z_0 = self.step_norm(z_0 + self.step_proj(step_inputs).mean(dim=1))
 
-        energies = torch.stack([s.compute_energy(z_0) for s in self.specialists], dim=-1)  # (B, K)
-        deltas = torch.stack([s.propose_action(z_0, None) for s in self.specialists], dim=1)  # (B, K, D)
+        self.specialists.reset_flops()
+        energies = self.specialists.compute_energies(z_0)  # (B, K)
+        deltas = self.specialists.propose_actions(z_0, None)  # (B, K, D)
 
         e_sg = energies.detach()
         if self.training and self.vigilance_energy is not None:
@@ -575,10 +613,14 @@ class TRMRecursiveNet(nn.Module):
         self.z_init = nn.Parameter(torch.zeros(1, d_model))
         self.y_init = nn.Parameter(torch.zeros(1, d_model))
 
-        # Single tiny shared 2-layer residual MLP (core TRM design)
+        # Single tiny shared 2-layer residual MLP with LayerScale stability across deep recursion
         self.core_norm = nn.LayerNorm(d_model)
         self.core_fc1 = nn.Linear(d_model, hidden_dim)
         self.core_fc2 = nn.Linear(hidden_dim, d_model)
+        nn.init.normal_(self.core_fc2.weight, mean=0.0, std=0.02)
+        nn.init.zeros_(self.core_fc2.bias)
+        self.gamma_z = nn.Parameter(torch.full((d_model,), 0.2))
+        self.gamma_y = nn.Parameter(torch.full((d_model,), 0.2))
         self.state_norm_z = nn.LayerNorm(d_model)
         self.state_norm_y = nn.LayerNorm(d_model)
         self.readout = nn.Linear(d_model, output_dim)
@@ -597,25 +639,26 @@ class TRMRecursiveNet(nn.Module):
         t_max = self.max_steps if max_steps is None else int(max_steps)
 
         x_enc = self.encoder(x)
-        y = self.y_init.expand(b, -1) + x_enc
+        y = x_enc + self.y_init.expand(b, -1)
         z = self.z_init.expand(b, -1)
 
         step_preds: List[Tensor] = []
         for t in range(t_max):
-            x_step = x_enc
             if self.step_encoder is not None and self.step_norm is not None:
                 if step_inputs is not None and t < step_inputs.size(1):
                     c_step = step_inputs[:, t]
                 else:
                     assert self.eos_step_embed is not None
                     c_step = self.eos_step_embed.expand(b, -1)
-                x_step = self.step_norm(x_enc + self.step_encoder(c_step))
+                x_step = self.step_norm(self.step_encoder(c_step))
+            else:
+                x_step = x_enc
 
-            # TRM inner latent reasoning cycles: z <- LN(z + net(x_step + y + z))
+            # TRM inner latent reasoning cycles with LayerScale stability
             for _ in range(self.n_inner):
-                z = self.state_norm_z(z + self._core_mlp(x_step + y + z))
-            # TRM answer refinement step: y <- LN(y + net(y + z))
-            y = self.state_norm_y(y + self._core_mlp(y + z))
+                z = self.state_norm_z(z + self.gamma_z * self._core_mlp(x_step + y + z))
+            # TRM answer refinement step
+            y = self.state_norm_y(y + self.gamma_y * self._core_mlp(y + z))
             step_preds.append(self.readout(y))
 
         step_preds_t = torch.stack(step_preds, dim=1)

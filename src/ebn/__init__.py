@@ -28,6 +28,7 @@ from ebn.losses import (
     load_balancing_loss,
 )
 from ebn.model import (
+    BatchedLocalSpecialists,
     EBNConfig,
     ExecutiveBiddingNetwork,
     GridEBN,
@@ -66,6 +67,7 @@ __all__ = [
     "normalized_usage_entropy",
     "EBNConfig",
     "LocalSpecialist",
+    "BatchedLocalSpecialists",
     "UnifyingExecutive",
     "ExecutiveBiddingNetwork",
     "GridEBNConfig",

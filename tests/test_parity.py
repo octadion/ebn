@@ -140,10 +140,7 @@ def test_iso_parameter_parity_all_benchmark_suites() -> None:
 
     # Verify parameter breakdown reports tiny AE overhead (< 20% of total params)
     bd = parameter_breakdown(models_3["V5_EBN_Full"])
-    ae_params = sum(
-        sum(p.numel() for p in spec.ae_parameters())
-        for spec in models_3["V5_EBN_Full"].specialists
-    )
+    ae_params = sum(p.numel() for p in models_3["V5_EBN_Full"].specialists.ae_parameters())
     assert ae_params / bd["total"] < 0.20, f"Unexpectedly large AE parameter share: {ae_params / bd['total']:.2%}"
 
 
