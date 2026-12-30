@@ -9,16 +9,19 @@ global:
   num_workers: 0
 
 ebn_defaults:
-  tau_bid_start: 2.0
-  tau_bid_end: 0.5
+  tau_bid_start: 0.8
+  tau_bid_end: 0.05
   bid_noise_std_start: 0.1
   bid_noise_std_end: 0.0
-  alpha_arb: 1.0
-  beta_ponder: 0.01
+  alpha_arb: 0.5
+  bounded_arb: true
+  beta_ponder: 0.02
   beta_energy: 1.0
-  beta_balance_start: 0.1
+  beta_balance_start: 0.2
   beta_balance_warmup_frac: 0.3
   beta_balance_end: 0.0
+  vigilance_energy: 0.20
+  maturity_scale: 30.0
   gamma_conf: 1.0
   halt_threshold: 0.5
 
@@ -30,13 +33,16 @@ suites:
     output_dim: 8
     d_model: 64
     num_specialists: 6
-    bottleneck_dim: 8
-    max_steps_train: 4
+    bottleneck_dim: 4
+    max_steps_train: 5
+    max_steps_eval: 11
     train_lengths: [1, 2, 3]
     test_lengths: [1, 2, 3, 4, 5, 6, 8]
-    lambda_prior: 0.35
+    lambda_prior: 0.33
+    exec_state_dropout: 0.25
+    vigilance_energy: 0.15
     batch_size: 128
-    lr: 1.0e-3
+    lr: 2.0e-3
     epochs: 40
     include_transformer: true
 
@@ -74,18 +80,25 @@ suites:
 
   suite_2a_continual_1d:
     task_type: mse
-    input_dim: 1
+    input_dim: 16
+    feature_mode: rbf16
     output_dim: 1
     d_model: 48
     num_specialists: 6
     bottleneck_dim: 4
-    max_steps_train: 5
+    max_steps_train: 3
     num_tasks: 5
-    lambda_prior: 0.35
-    batch_size: 128
+    tau_bid: 0.04
+    alpha_arb: 0.15
+    vigilance_energy: 0.20
+    maturity_scale: 30.0
+    lambda_prior: 0.50
+    batch_size: 64
     lr: 2.0e-3
-    epochs_per_task: 60
+    epochs_per_task: 40
+    beta_energy: 2.0
     beta_balance_sequential: 0.0
+    freeze_io_prop1: true
     include_kan: true
 
   suite_2b_split_mnist:

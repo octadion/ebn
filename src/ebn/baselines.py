@@ -363,7 +363,7 @@ class BlindLoopedNet(nn.Module):
                 z_in = self.step_norm(z_in + self.step_encoder(c_step))
             if self.recall_proj is not None:
                 z_in = z_in + self.recall_proj(z_0)
-            z = self.workspace_norm(z_in + self.block(z_in))
+            z = self.workspace_norm(z + self.block(z_in))
             step_preds.append(self.readout(z))
 
         step_preds_t = torch.stack(step_preds, dim=1)
@@ -464,7 +464,7 @@ class PonderNetBaseline(nn.Module):
             if self.recall_proj is not None:
                 z_in = z_in + self.recall_proj(z_0)
 
-            z = self.workspace_norm(z_in + self.block(z_in))
+            z = self.workspace_norm(z + self.block(z_in))
             lam_t = torch.sigmoid(self.halt_head(z)).squeeze(-1)
             step_preds.append(self.readout(z))
             lam_list.append(lam_t)

@@ -8,8 +8,8 @@ Reproducible research repository for **Executive-Bidding Networks (EBN)** — a 
 - **Phase 1 (Literature Landscape & Novelty Verification):** Completed — **Checkpoint 1** (see [`docs/literature_audit.md`](docs/literature_audit.md)).
 - **Phase 2 (Mathematical & Theoretical Verification):** Completed (see [`docs/theory_proofs.md`](docs/theory_proofs.md) and [`tests/test_math_and_grads.py`](tests/test_math_and_grads.py) — 8/8 tests passing).
 - **Phase 3 (Implementation, Baselines & Parity Verification):** Completed (see [`src/ebn/`](src/ebn/), [`configs/default_suites.yaml`](configs/default_suites.yaml), and [`tests/test_parity.py`](tests/test_parity.py) — 3/3 suites passing within ±5% iso-parameter parity).
-- **Phase 4 (Gate 1 — Fast Falsification & Debugging):** Next (ready to build Suite 1A & Suite 2A + Colab runner).
-- **Phase 5 (Full 5-Seed ICLR-Grade Benchmarks & Artifact Generation):** Pending Gate 1 pass.
+- **Phase 4 (Gate 1 — Fast Falsification & Debugging):** Completed — **Checkpoint 2 PASSED (7/7 criteria)** (see [`docs/experiment_log.md`](docs/experiment_log.md), [`results/gate1/gate1_verdict.json`](results/gate1/gate1_verdict.json), and Colab GPU runner [`scripts/colab_ebn_runner.ipynb`](scripts/colab_ebn_runner.ipynb)).
+- **Phase 5 (Full 5-Seed ICLR-Grade Benchmarks & Artifact Generation):** Ready after Checkpoint 2 sign-off (Suites 1B, 2B, 3, 4A/4B + Colab GPU execution).
 - **Phase 6 (Adversarial Reviewer Audit & LaTeX Paper Drafting):** Pending (strictly gated on Phases 0–5).
 
 ## Repository Layout

@@ -77,6 +77,11 @@ class EBNConfig:
     use_bidding: bool = True          # False => V3 (Singular Executive Only)
     use_film: bool = True             # False => V4 (EBN w/o FiLM)
     use_conflict_signal: bool = True  # False => V5 w/o C_t
+    # Proposition 1 bounded arbitration (|arb_bias| <= 1) & DP-Means/ART vigilance recruitment
+    bounded_arb: bool = True
+    exec_state_dropout: float = 0.0
+    vigilance_energy: Optional[float] = None
+    maturity_scale: float = 40.0
     # Halting inference threshold
     halt_threshold: float = 0.5
 
@@ -119,11 +124,14 @@ class LocalSpecialist(nn.Module):
         self.ae_dropout = ae_dropout
         self.ae_nonlinear = ae_nonlinear
 
-        # Low-rank bottleneck competence sensor (autoencoder)
+        # Low-rank centered bottleneck competence sensor (Proposition 2: e_k(z - mu_k), mu_k + d_k(h))
         if use_bidding:
-            self.ae_enc = nn.Linear(d_model, bottleneck_dim)
-            self.ae_dec = nn.Linear(bottleneck_dim, d_model)
+            self.ae_mu = nn.Parameter(torch.zeros(d_model))
+            self.ae_enc = nn.Linear(d_model, bottleneck_dim, bias=False)
+            self.ae_dec = nn.Linear(bottleneck_dim, d_model, bias=False)
+            nn.init.normal_(self.ae_dec.weight, mean=0.0, std=0.02)
         else:
+            self.ae_mu = None
             self.ae_enc = None
             self.ae_dec = None
 
@@ -142,8 +150,8 @@ class LocalSpecialist(nn.Module):
             self.film_beta = None
 
     def compute_energy(self, z: Tensor) -> Tensor:
-        """Compute label-free reconstruction energy E_k(sg(z)) = (1/d) ||sg(z) - d_k(e_k(sg(z)))||_2^2."""
-        if not self.use_bidding or self.ae_enc is None or self.ae_dec is None:
+        """Compute label-free centered reconstruction energy E_k(sg(z)) = (1/d) ||sg(z) - (mu_k + d_k(e_k(sg(z) - mu_k)))||_2^2."""
+        if not self.use_bidding or self.ae_enc is None or self.ae_dec is None or self.ae_mu is None:
             return z.new_zeros(z.size(0))
 
         # Defense-in-depth stop-gradient barrier (Proposition 2: no encoder collapse)
@@ -153,10 +161,11 @@ class LocalSpecialist(nn.Module):
         else:
             z_in = z_sg
 
-        h = self.ae_enc(z_in)
+        z_centered = z_in - self.ae_mu
+        h = self.ae_enc(z_centered)
         if self.ae_nonlinear:
             h = F.gelu(h)
-        z_hat = self.ae_dec(h)
+        z_hat = self.ae_mu + self.ae_dec(h)
         return ((z_sg - z_hat) ** 2).mean(dim=-1)
 
     def propose_action(self, z: Tensor, g_prev: Optional[Tensor] = None) -> Tensor:
@@ -169,6 +178,8 @@ class LocalSpecialist(nn.Module):
         return self.fc2(h)
 
     def ae_parameters(self) -> Iterator[nn.Parameter]:
+        if self.ae_mu is not None:
+            yield self.ae_mu
         if self.ae_enc is not None:
             yield from self.ae_enc.parameters()
         if self.ae_dec is not None:
@@ -203,6 +214,8 @@ class UnifyingExecutive(nn.Module):
         mod_dim: int,
         lambda_prior: float = 0.25,
         use_film: bool = True,
+        bounded_arb: bool = True,
+        state_dropout: float = 0.0,
     ) -> None:
         super().__init__()
         self.d_model = d_model
@@ -210,6 +223,8 @@ class UnifyingExecutive(nn.Module):
         self.exec_dim = exec_dim
         self.mod_dim = mod_dim
         self.use_film = use_film
+        self.bounded_arb = bounded_arb
+        self.state_dropout = float(state_dropout)
 
         self.gru = nn.GRUCell(input_size=d_model + num_specialists + 3, hidden_size=exec_dim)
         self.arb_head = nn.Linear(exec_dim, num_specialists)
@@ -242,8 +257,10 @@ class UnifyingExecutive(nn.Module):
             [z_t, b_t, u_t.unsqueeze(-1), c_t.unsqueeze(-1), delta_t.unsqueeze(-1)],
             dim=-1,
         )
-        s_t = self.gru(exec_in, s_prev)
-        arb_bias = self.arb_head(s_t)
+        s_in = F.dropout(s_prev, p=self.state_dropout, training=True) if (self.state_dropout > 0.0 and self.training) else s_prev
+        s_t = self.gru(exec_in, s_in)
+        arb_raw = self.arb_head(s_t)
+        arb_bias = torch.tanh(arb_raw) if self.bounded_arb else arb_raw
         g_t = torch.tanh(self.mod_head(s_t)) if self.mod_head is not None else None
         lam_t = torch.sigmoid(self.halt_head(s_t)).squeeze(-1)
         eta_t = torch.sigmoid(self.eta_head(s_t)).squeeze(-1)
@@ -314,6 +331,8 @@ class ExecutiveBiddingNetwork(nn.Module):
                 mod_dim=config.mod_dim,
                 lambda_prior=config.lambda_prior,
                 use_film=use_film,
+                bounded_arb=config.bounded_arb,
+                state_dropout=config.exec_state_dropout,
             )
             self.local_halt_head = None
             self.local_eta_logit = None
@@ -326,6 +345,10 @@ class ExecutiveBiddingNetwork(nn.Module):
 
         self.workspace_norm = nn.LayerNorm(d)
         self.readout = nn.Linear(d, config.output_dim)
+
+        # Non-trainable maturity buffers for task-boundary-free DP-Means/ART vigilance recruitment
+        self.register_buffer("spec_usage_count", torch.zeros(k_num))
+        self.register_buffer("virgin_tie_break", torch.linspace(0.0, 0.02, k_num))
 
         # Mutable runtime hyperparameters (for annealing during training)
         self.tau_bid = float(config.tau_bid)
@@ -448,7 +471,16 @@ class ExecutiveBiddingNetwork(nn.Module):
             # 2. Honest Bids & Metacognitive Signals (all stop-gradiented!)
             e_sg = energies_t.detach()
             if self.cfg.use_bidding:
-                bid_logits = -e_sg / max(self.tau_bid, 1e-4)
+                if self.training and self.cfg.vigilance_energy is not None:
+                    rho = (
+                        self.spec_usage_count / (self.spec_usage_count + float(self.cfg.maturity_scale))
+                    ).clamp(0.0, 1.0)
+                    e_bid = rho.unsqueeze(0) * e_sg + (1.0 - rho).unsqueeze(0) * (
+                        float(self.cfg.vigilance_energy) + self.virgin_tie_break.unsqueeze(0)
+                    )
+                else:
+                    e_bid = e_sg
+                bid_logits = -e_bid / max(self.tau_bid, 1e-4)
                 if self.bid_noise_std > 0.0 and self.training:
                     bid_logits = bid_logits + torch.randn_like(bid_logits) * self.bid_noise_std
                 if active_mask is not None:
@@ -507,11 +539,14 @@ class ExecutiveBiddingNetwork(nn.Module):
                 eta_t = torch.sigmoid(self.local_eta_logit).expand(batch_size)
 
             w_t = sparsemax(arb_logits_t, dim=-1, mask=active_mask)  # (B, K) exact zeros!
+            if self.training and self.cfg.use_bidding and self.cfg.vigilance_energy is not None:
+                with torch.no_grad():
+                    self.spec_usage_count.add_(w_t.detach().pow(2).mean(dim=0))
             extra_flops += batch_size * (4 * k_num + int(k_num * math.log2(max(k_num, 2))))
 
-            # 4. Workspace Update: z_{t+1} = LayerNorm(z_t + eta_t * sum_k w_{t,k} Delta z_{t,k})
+            # 4. Workspace Update (Protocol Equation): z_{t+1} = LayerNorm(z_t + eta_t * sum_k w_{t,k} Delta z_{t,k})
             agg_delta = (w_t.unsqueeze(-1) * deltas_t).sum(dim=1)  # (B, d)
-            z_next = self.workspace_norm(z_in + eta_t.unsqueeze(-1) * agg_delta)
+            z_next = self.workspace_norm(z_t + eta_t.unsqueeze(-1) * agg_delta)
             extra_flops += batch_size * (2 * k_num * d + 2 * d)
 
             # 5. Step Readout
@@ -680,9 +715,13 @@ class GridLocalSpecialist(nn.Module):
         pad = kernel_size // 2
 
         if use_bidding:
-            self.ae_enc = conv_cls(channels, bottleneck_channels, kernel_size=1)
-            self.ae_dec = conv_cls(bottleneck_channels, channels, kernel_size=1)
+            mu_shape = (1, channels) + (1,) * spatial_dims
+            self.ae_mu = nn.Parameter(torch.zeros(mu_shape))
+            self.ae_enc = conv_cls(channels, bottleneck_channels, kernel_size=1, bias=False)
+            self.ae_dec = conv_cls(bottleneck_channels, channels, kernel_size=1, bias=False)
+            nn.init.normal_(self.ae_dec.weight, mean=0.0, std=0.02)
         else:
+            self.ae_mu = None
             self.ae_enc = None
             self.ae_dec = None
 
@@ -701,10 +740,11 @@ class GridLocalSpecialist(nn.Module):
             self.film_beta = None
 
     def compute_energy(self, z: Tensor) -> Tensor:
-        if not self.use_bidding or self.ae_enc is None or self.ae_dec is None:
+        if not self.use_bidding or self.ae_enc is None or self.ae_dec is None or self.ae_mu is None:
             return z.new_zeros(z.size(0))
         z_sg = z.detach()
-        z_hat = self.ae_dec(F.gelu(self.ae_enc(z_sg)))
+        z_c = z_sg - self.ae_mu
+        z_hat = self.ae_mu + self.ae_dec(F.gelu(self.ae_enc(z_c)))
         return ((z_sg - z_hat) ** 2).flatten(1).mean(dim=-1)
 
     def propose_action(self, z: Tensor, g_prev: Optional[Tensor] = None) -> Tensor:
@@ -717,6 +757,8 @@ class GridLocalSpecialist(nn.Module):
         return self.conv2(h)
 
     def ae_parameters(self) -> Iterator[nn.Parameter]:
+        if self.ae_mu is not None:
+            yield self.ae_mu
         if self.ae_enc is not None:
             yield from self.ae_enc.parameters()
         if self.ae_dec is not None:
@@ -923,7 +965,7 @@ class GridEBN(nn.Module):
             eta_view = eta_t.view((batch_size, 1) + (1,) * self.cfg.spatial_dims)
 
             agg_delta = (w_view * deltas_t).sum(dim=1)
-            z_next = self.workspace_norm(z_in + eta_view * agg_delta)
+            z_next = self.workspace_norm(z_t + eta_view * agg_delta)
             extra_flops += batch_size * (2 * k_num * feat_size + 2 * feat_size)
 
             pred_t = self.readout(z_next)

@@ -1,0 +1,44 @@
+{
+  "gate1_passed": true,
+  "checks": {
+    "1a_usage_entropy_in_range": {
+      "pass": true,
+      "value": 0.9668510953585306,
+      "target": "[0.55, 0.98]"
+    },
+    "1a_unsupervised_specialization": {
+      "pass": true,
+      "value_nmi_hard": 0.8106022879579364,
+      "value_purity_hard": 0.8224999999999999
+    },
+    "1a_monotonic_expected_steps": {
+      "pass": true,
+      "rate": 1.0
+    },
+    "1a_ebn_beats_v0_and_v1_ood": {
+      "pass": true,
+      "v5_ood_mse": 0.05567906036973,
+      "v0_ood_mse": 0.5978471183776856,
+      "v1_ood_mse": 0.4122132444381714
+    },
+    "2a_usage_entropy_in_range": {
+      "pass": true,
+      "value": 0.9634539484977722,
+      "target": "[0.55, 0.98]"
+    },
+    "2a_unsupervised_region_specialization": {
+      "pass": true,
+      "value_nmi_hard": 0.7397495996749518,
+      "value_purity_hard": 0.8426666666666667
+    },
+    "2a_ebn_lower_forgetting_than_mlp_and_v1": {
+      "pass": true,
+      "v5_bwt_r2": -1.017340004947548,
+      "v0_bwt_r2": -1.952408628076819,
+      "v1_bwt_r2": -1.9824202397465644,
+      "v5_final_mse": 0.10376815031437825,
+      "v0_final_mse": 0.19805171010223907,
+      "v1_final_mse": 0.20854141372935073
+    }
+  }
+}

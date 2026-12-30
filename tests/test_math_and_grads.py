@@ -175,7 +175,7 @@ def test_proposition1_exact_zero_gradient_isolation_vector_ebn() -> None:
     # Push specialist `inactive_k` autoencoder far off manifold so its E_k is large and
     # Sparsemax naturally assigns w_{t, inactive_k} == 0.0 on all steps without any mask!
     with torch.no_grad():
-        model.specialists[inactive_k].ae_dec.bias.fill_(50.0)
+        model.specialists[inactive_k].ae_mu.fill_(50.0)
 
     x = torch.randn(16, cfg.input_dim)
     y = torch.randn(16, cfg.output_dim)
@@ -222,6 +222,33 @@ def test_proposition1_exact_zero_gradient_isolation_vector_ebn() -> None:
         for idx, p in enumerate(model2.specialists[dead_k].ae_parameters()):
             _assert_exact_zero_grad(p, f"knockout specialist[{dead_k}].ae[{idx}]")
 
+    # --- Case C: DP-Means/ART Vigilance mode active (exact zero isolation preserved) ---
+    cfg_vig = EBNConfig(
+        input_dim=12,
+        output_dim=4,
+        d_model=24,
+        num_specialists=5,
+        bottleneck_dim=4,
+        max_steps=4,
+        tau_bid=0.05,
+        alpha_arb=0.2,
+        vigilance_energy=0.15,
+        maturity_scale=20.0,
+    )
+    model_vig = ExecutiveBiddingNetwork(cfg_vig)
+    # Mark specialist 2 as mature & off-manifold so vigilance recruits virgin specialist 0
+    with torch.no_grad():
+        model_vig.spec_usage_count[2] = 500.0
+        model_vig.specialists[2].ae_mu.fill_(25.0)
+    model_vig.zero_grad(set_to_none=True)
+    out_vig = model_vig(x)
+    assert (out_vig["weights"][:, :, 2] == 0.0).all(), "Mature off-manifold specialist was not zeroed under vigilance"
+    loss_fn(out_vig, y)["loss"].backward()
+    for idx, p in enumerate(model_vig.specialists[2].action_parameters()):
+        _assert_exact_zero_grad(p, f"vigilance-zero specialist[2].action[{idx}]")
+    for idx, p in enumerate(model_vig.specialists[2].ae_parameters()):
+        _assert_exact_zero_grad(p, f"vigilance-zero specialist[2].ae[{idx}]")
+
 
 def test_proposition1_exact_zero_gradient_isolation_grid_ebn() -> None:
     """Proposition 1 verified on both 1D (Prefix Sum) and 2D (Maze) GridEBN."""
@@ -241,7 +268,7 @@ def test_proposition1_exact_zero_gradient_isolation_grid_ebn() -> None:
         model = GridEBN(cfg)
         inactive_k = 1
         with torch.no_grad():
-            model.specialists[inactive_k].ae_dec.bias.fill_(50.0)
+            model.specialists[inactive_k].ae_mu.fill_(50.0)
 
         x = torch.randn(*shape)
         target_shape = (shape[0],) + shape[2:]

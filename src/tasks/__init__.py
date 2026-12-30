@@ -1,1 +1,51 @@
 """Benchmark task suites (Suites 1A, 1B, 2A, 2B, 3, and 4)."""
+
+from tasks.continual_1d import (
+    NUM_TASKS_1D,
+    TASK_BOUNDS,
+    TASK_CENTERS,
+    Continual1DTaskData,
+    build_continual_1d_datasets,
+    compute_continual_metrics,
+    evaluate_global_function,
+    evaluate_task_function,
+    rbf_grid_encode_1d,
+)
+from tasks.modular_comp import (
+    NUM_OPERATORS,
+    OPERATOR_NAMES,
+    STATE_DIM,
+    STEP_INPUT_DIM,
+    LengthSplitData,
+    apply_operator,
+    apply_operator_sequence,
+    build_modular_comp_datasets,
+    encode_operator_tokens,
+    generate_length_split,
+    iter_length_grouped_batches,
+    verify_operator_properties,
+)
+
+__all__ = [
+    "NUM_OPERATORS",
+    "STATE_DIM",
+    "STEP_INPUT_DIM",
+    "OPERATOR_NAMES",
+    "LengthSplitData",
+    "apply_operator",
+    "apply_operator_sequence",
+    "encode_operator_tokens",
+    "generate_length_split",
+    "build_modular_comp_datasets",
+    "iter_length_grouped_batches",
+    "verify_operator_properties",
+    "NUM_TASKS_1D",
+    "TASK_CENTERS",
+    "TASK_BOUNDS",
+    "Continual1DTaskData",
+    "evaluate_task_function",
+    "evaluate_global_function",
+    "rbf_grid_encode_1d",
+    "build_continual_1d_datasets",
+    "compute_continual_metrics",
+]
