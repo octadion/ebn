@@ -6,10 +6,10 @@ Reproducible research repository for **Executive-Bidding Networks (EBN)** — a 
 
 - **Phase 0 (Repo Init & Hardware Audit):** Completed (see [`docs/experiment_log.md`](docs/experiment_log.md)).
 - **Phase 1 (Literature Landscape & Novelty Verification):** Completed — **Checkpoint 1** (see [`docs/literature_audit.md`](docs/literature_audit.md)).
-- **Phase 2 (Mathematical & Theoretical Verification):** Pending Checkpoint 1 sign-off.
-- **Phase 3 (Implementation, Baselines & Parity Verification):** Pending.
-- **Phase 4 (Gate 1 — Fast Falsification & Debugging):** Pending.
-- **Phase 5 (Full 5-Seed ICLR-Grade Benchmarks & Artifact Generation):** Pending.
+- **Phase 2 (Mathematical & Theoretical Verification):** Completed (see [`docs/theory_proofs.md`](docs/theory_proofs.md) and [`tests/test_math_and_grads.py`](tests/test_math_and_grads.py) — 8/8 tests passing).
+- **Phase 3 (Implementation, Baselines & Parity Verification):** Completed (see [`src/ebn/`](src/ebn/), [`configs/default_suites.yaml`](configs/default_suites.yaml), and [`tests/test_parity.py`](tests/test_parity.py) — 3/3 suites passing within ±5% iso-parameter parity).
+- **Phase 4 (Gate 1 — Fast Falsification & Debugging):** Next (ready to build Suite 1A & Suite 2A + Colab runner).
+- **Phase 5 (Full 5-Seed ICLR-Grade Benchmarks & Artifact Generation):** Pending Gate 1 pass.
 - **Phase 6 (Adversarial Reviewer Audit & LaTeX Paper Drafting):** Pending (strictly gated on Phases 0–5).
 
 ## Repository Layout
