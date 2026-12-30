@@ -105,10 +105,7 @@ class ZeroGradPreservingAdam(torch.optim.Optimizer):
                 if p.grad is None:
                     continue
                 grad = p.grad
-                nonzero = grad != 0
-                if not bool(nonzero.any()):
-                    # Exact zero gradient on entire tensor -> zero state or param update!
-                    continue
+                nz = grad != 0
 
                 state = self.state[p]
                 if len(state) == 0:
@@ -120,28 +117,18 @@ class ZeroGradPreservingAdam(torch.optim.Optimizer):
                 exp_avg = state["exp_avg"]
                 exp_avg_sq = state["exp_avg_sq"]
 
-                if bool(nonzero.all()):
-                    step_t.add_(1)
-                    exp_avg.mul_(beta1).add_(grad, alpha=1.0 - beta1)
-                    exp_avg_sq.mul_(beta2).addcmul_(grad, grad, value=1.0 - beta2)
-                    bc1 = 1.0 - beta1 ** step_t.to(p.dtype)
-                    bc2 = 1.0 - beta2 ** step_t.to(p.dtype)
-                    denom = (exp_avg_sq.sqrt() / bc2.sqrt()).add_(eps)
-                    p.addcdiv_(exp_avg / bc1, denom, value=-lr)
-                else:
-                    # Elementwise lazy update: zero-grad coordinates are bit-for-bit frozen
-                    g_nz = grad[nonzero]
-                    s_nz = step_t[nonzero] + 1
-                    m_nz = exp_avg[nonzero] * beta1 + g_nz * (1.0 - beta1)
-                    v_nz = exp_avg_sq[nonzero] * beta2 + g_nz * g_nz * (1.0 - beta2)
-                    step_t[nonzero] = s_nz
-                    exp_avg[nonzero] = m_nz
-                    exp_avg_sq[nonzero] = v_nz
-                    s_f = s_nz.to(p.dtype)
-                    bc1 = 1.0 - beta1 ** s_f
-                    bc2 = 1.0 - beta2 ** s_f
-                    step_val = (m_nz / bc1) / ((v_nz.sqrt() / bc2.sqrt()) + eps)
-                    p[nonzero] -= lr * step_val
+                # Zero-CUDA-sync masked Adam update: exact bit-for-bit freeze where grad == 0
+                step_t.add_(nz.to(torch.int64))
+                new_m = exp_avg.mul(beta1).add_(grad, alpha=1.0 - beta1)
+                new_v = exp_avg_sq.mul(beta2).addcmul_(grad, grad, value=1.0 - beta2)
+                exp_avg.copy_(torch.where(nz, new_m, exp_avg))
+                exp_avg_sq.copy_(torch.where(nz, new_v, exp_avg_sq))
+
+                s_safe = step_t.clamp(min=1).to(p.dtype)
+                bc1 = 1.0 - beta1 ** s_safe
+                bc2 = 1.0 - beta2 ** s_safe
+                upd = (exp_avg / bc1) / ((exp_avg_sq.sqrt() / bc2.sqrt()).add_(eps))
+                p.add_(torch.where(nz, -lr * upd, torch.zeros_like(p)))
 
         return loss
 

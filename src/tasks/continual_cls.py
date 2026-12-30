@@ -230,9 +230,14 @@ def extract_and_cache_cifar10_features(
         loader = torch.utils.data.DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
         feats_list: List[Tensor] = []
         labels_list: List[Tensor] = []
+        use_amp = dev.type == "cuda"
         with torch.inference_mode():
             for imgs, labels in loader:
-                f = net(imgs.to(dev)).detach().cpu().half()
+                if use_amp:
+                    with torch.amp.autocast("cuda", dtype=torch.float16):
+                        f = net(imgs.to(dev)).detach().cpu().half()
+                else:
+                    f = net(imgs.to(dev)).detach().cpu().half()
                 feats_list.append(f)
                 labels_list.append(labels.long())
         return torch.cat(feats_list, dim=0), torch.cat(labels_list, dim=0)
@@ -280,12 +285,17 @@ def extract_and_cache_cifar10_features(
 
     def _extract_from_rgb_tensor(rgb_imgs: Tensor) -> Tensor:
         feats_c: List[Tensor] = []
+        use_amp = dev.type == "cuda"
         with torch.inference_mode():
             for st in range(0, rgb_imgs.size(0), batch_size):
                 batch = rgb_imgs[st : st + batch_size]
                 batch_224 = F.interpolate(batch, size=(224, 224), mode="bilinear", align_corners=False)
                 batch_norm = (batch_224 - mean_im) / std_im
-                feats_c.append(net(batch_norm.to(dev)).detach().cpu().half())
+                if use_amp:
+                    with torch.amp.autocast("cuda", dtype=torch.float16):
+                        feats_c.append(net(batch_norm.to(dev)).detach().cpu().half())
+                else:
+                    feats_c.append(net(batch_norm.to(dev)).detach().cpu().half())
         return torch.cat(feats_c, dim=0)
 
     corrupt_specs = [
