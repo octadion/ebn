@@ -44,15 +44,18 @@ from ebn import (  # noqa: E402
     EBNConfig,
     ExecutiveBiddingNetwork,
     LoopedTopKMoE,
+    OpenLoopAEMoE,
     PonderNetBaseline,
     StaticResMLP,
     TopKMoE,
+    amortized_em_energy_loss,
     build_iso_param_suite,
     cosine_anneal_schedule,
     count_exact_flops,
     count_parameters,
     get_device,
     linear_anneal_schedule,
+    load_balancing_loss,
     load_json,
     ponder_kl_divergence,
     profile_latency_ms,
@@ -127,7 +130,6 @@ def _compute_cls_loss(
         sl = torch.stack([_ce_fn(step_preds[:, t], targets) for t in range(step_preds.size(1))], dim=1)
         l_task = (p_halt * sl).sum(dim=1).mean()
         l_ponder = ponder_kl_divergence(p_halt, ebn_loss_fn.lambda_prior) if (beta_ponder > 0 and p_halt.size(1) > 1) else l_task.new_zeros(())
-        from ebn.losses import amortized_em_energy_loss, load_balancing_loss
         l_energy = amortized_em_energy_loss(outputs["energies"], outputs["weights"]) if ebn_loss_fn.beta_energy > 0 else l_task.new_zeros(())
         l_bal = load_balancing_loss(outputs["weights"], outputs.get("arb_logits")) if beta_balance > 0 else l_task.new_zeros(())
         return l_task + beta_ponder * l_ponder + ebn_loss_fn.beta_energy * l_energy + beta_balance * l_bal
@@ -139,6 +141,12 @@ def _compute_cls_loss(
         l_task = (p_halt * sl).sum(dim=1).mean()
         l_ponder = ponder_kl_divergence(p_halt, model.lambda_prior) if p_halt.size(1) > 1 else l_task.new_zeros(())
         return l_task + beta_ponder * l_ponder
+
+    if isinstance(model, OpenLoopAEMoE):
+        l_task = _ce_fn(outputs["preds"], targets).mean()
+        l_e = amortized_em_energy_loss(outputs["energies"], outputs["weights"]) if ebn_loss_fn.beta_energy > 0 else l_task.new_zeros(())
+        l_b = load_balancing_loss(outputs["weights"], outputs.get("arb_logits")) if beta_balance > 0 else l_task.new_zeros(())
+        return l_task + ebn_loss_fn.beta_energy * l_e + beta_balance * l_b
 
     l_task = _ce_fn(outputs["preds"], targets).mean()
     if isinstance(model, (TopKMoE, LoopedTopKMoE)) and beta_balance > 0.0 and "aux_balance_loss" in outputs:
@@ -409,7 +417,7 @@ def run_suite4_seed(
         tau_now = cosine_anneal_schedule(epoch, args.epochs_4, args.tau_start_4, args.tau_end_4)
         noise_now = linear_anneal_schedule(epoch, max(1, args.epochs_4 // 2), 0.1, 0.0) if epoch < args.epochs_4 // 2 else 0.0
         bb_now = cosine_anneal_schedule(epoch, args.epochs_4, args.beta_balance_start_4, 0.0, warmup_frac=0.3)
-        if isinstance(model, ExecutiveBiddingNetwork):
+        if isinstance(model, (ExecutiveBiddingNetwork, OpenLoopAEMoE)):
             model.tau_bid = tau_now
             model.bid_noise_std = noise_now
 
@@ -447,7 +455,7 @@ def run_suite4_seed(
     if best_state is not None:
         model.load_state_dict(best_state)
         model.to(device)
-    if isinstance(model, ExecutiveBiddingNetwork):
+    if isinstance(model, (ExecutiveBiddingNetwork, OpenLoopAEMoE)):
         model.tau_bid = best_tau
         model.bid_noise_std = 0.0
 
@@ -696,7 +704,10 @@ def main() -> None:
             bundle = load_vision_bundle(args.dataset, cache_dir, seed=seed, device=device)
             set_seed(seed)
             models, target = build_suite4_models(bundle.input_dim, args)
-            default_4 = ["V5_EBN_Full", "V5_no_conflict", "V4_no_film", "V2_multi_agent", "V0_Static_ResMLP", "MoE_TopK", "Looped_MoE"]
+            default_4 = [
+                "V5_EBN_Full", "V5_no_conflict", "V4_no_film", "V2_multi_agent",
+                "V0_Static_ResMLP", "MoE_TopK", "OpenLoop_AE_MoE", "Looped_MoE", "TRM_Recursive",
+            ]
             selected = args.models_4 if args.models_4 else default_4
             for m_name in selected:
                 save_path = out_root / "suite_4" / f"{m_name}_seed{seed}.json"

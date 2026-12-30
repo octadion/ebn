@@ -36,14 +36,17 @@ from ebn import (  # noqa: E402
     EBNConfig,
     ExecutiveBiddingNetwork,
     LoopedTopKMoE,
+    OpenLoopAEMoE,
     PonderNetBaseline,
     TopKMoE,
+    amortized_em_energy_loss,
     build_iso_param_suite,
     cosine_anneal_schedule,
     count_exact_flops,
     count_parameters,
     get_device,
     linear_anneal_schedule,
+    load_balancing_loss,
     load_json,
     ponder_kl_divergence,
     profile_latency_ms,
@@ -86,6 +89,11 @@ def _compute_loss(
         l_task = (p_halt * sl).sum(dim=1).mean()
         l_ponder = ponder_kl_divergence(p_halt, model.lambda_prior) if p_halt.size(1) > 1 else l_task.new_zeros(())
         return l_task + beta_ponder * l_ponder
+    if isinstance(model, OpenLoopAEMoE):
+        l_task = F.mse_loss(outputs["preds"], targets)
+        l_e = amortized_em_energy_loss(outputs["energies"], outputs["weights"]) if ebn_loss_fn.beta_energy > 0 else l_task.new_zeros(())
+        l_b = load_balancing_loss(outputs["weights"], outputs.get("arb_logits")) if beta_balance > 0 else l_task.new_zeros(())
+        return l_task + ebn_loss_fn.beta_energy * l_e + beta_balance * l_b
     l_task = F.mse_loss(outputs["preds"], targets)
     if isinstance(model, (TopKMoE, LoopedTopKMoE)) and beta_balance > 0.0 and "aux_balance_loss" in outputs:
         return l_task + beta_balance * outputs["aux_balance_loss"]
@@ -254,7 +262,7 @@ def run_suite3_seed(
         beta_bal_now = cosine_anneal_schedule(
             epoch, args.epochs, args.beta_balance_start, 0.0, warmup_frac=0.3
         )
-        if isinstance(model, ExecutiveBiddingNetwork):
+        if isinstance(model, (ExecutiveBiddingNetwork, OpenLoopAEMoE)):
             model.tau_bid = tau_now
             model.bid_noise_std = noise_now
 
@@ -291,7 +299,7 @@ def run_suite3_seed(
     if best_state is not None:
         model.load_state_dict(best_state)
         model.to(device)
-    if isinstance(model, ExecutiveBiddingNetwork):
+    if isinstance(model, (ExecutiveBiddingNetwork, OpenLoopAEMoE)):
         model.tau_bid = best_tau_bid
         model.bid_noise_std = 0.0
 

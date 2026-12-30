@@ -40,7 +40,7 @@ import torch.nn.functional as F
 from sklearn.metrics import roc_auc_score
 from torch import Tensor
 
-from ebn import ExecutiveBiddingNetwork, LoopedTopKMoE, TopKMoE
+from ebn import ExecutiveBiddingNetwork, LoopedTopKMoE, OpenLoopAEMoE, TopKMoE
 
 
 # ============================================================================
@@ -111,7 +111,8 @@ def extract_model_signals(
     model.eval()
     dev = device or next(model.parameters()).device
     is_ebn = isinstance(model, ExecutiveBiddingNetwork)
-    supports_ko = isinstance(model, (ExecutiveBiddingNetwork, TopKMoE, LoopedTopKMoE))
+    has_u = isinstance(model, (ExecutiveBiddingNetwork, OpenLoopAEMoE))
+    supports_ko = isinstance(model, (ExecutiveBiddingNetwork, OpenLoopAEMoE, TopKMoE, LoopedTopKMoE))
 
     logits_list: List[Tensor] = []
     steps_list: List[Tensor] = []
@@ -128,8 +129,9 @@ def extract_model_signals(
         logits = out.get("pred_expected", out["preds"])
         logits_list.append(logits.detach().cpu())
         steps_list.append(out["expected_steps"].detach().cpu())
-        if is_ebn:
+        if has_u and "u_final" in out:
             u_list.append(out["u_final"].detach().cpu())
+        if is_ebn and "c_final" in out:
             c_list.append(out["c_final"].detach().cpu())
         if "weights" in out and out["weights"] is not None:
             w = out["weights"].detach().cpu()
@@ -154,8 +156,9 @@ def extract_model_signals(
         "one_minus_msp": one_minus_msp.numpy(),
         "free_energy": free_energy.numpy(),
     }
-    if is_ebn:
+    if u_list:
         res["u_final"] = torch.cat(u_list, dim=0).numpy()
+    if c_list:
         res["c_final"] = torch.cat(c_list, dim=0).numpy()
     if w_list:
         res["weights"] = torch.cat(w_list, dim=0).numpy()
@@ -203,6 +206,7 @@ def evaluate_knockout_robustness(
         out[f"ko{m}_worst_steps"] = float(sig_w["expected_steps"].mean())
         if "u_final" in sig_w:
             out[f"ko{m}_worst_u_ratio"] = float(sig_w["u_final"].mean() / max(base["u_final"].mean(), 1e-8))
+        if "c_final" in sig_w:
             out[f"ko{m}_worst_c_ratio"] = float(sig_w["c_final"].mean() / max(base["c_final"].mean(), 1e-8))
 
         # 2. Average single/pair knockout across all singletons (or deterministic sample of pairs)
@@ -241,18 +245,21 @@ def evaluate_ood_detection(
     """
     val_sig = extract_model_signals(model, x_val_clean, device=device)
     id_sig = extract_model_signals(model, x_test_clean, device=device)
-    is_ebn = "u_final" in id_sig
+    has_u = "u_final" in id_sig
+    has_c = "c_final" in id_sig
 
     gamma = 1.0
-    if is_ebn:
+    if has_u and has_c:
         std_u = float(np.std(val_sig["u_final"]))
         std_c = float(np.std(val_sig["c_final"]))
         gamma = std_u / max(std_c, 1e-6)
 
     per_shift: Dict[str, Dict[str, float]] = {}
     score_keys = ["softmax_entropy", "one_minus_msp", "free_energy"]
-    if is_ebn:
-        score_keys += ["ebn_u", "ebn_c", "ebn_S"]
+    if has_u:
+        score_keys.append("ebn_u")
+    if has_u and has_c:
+        score_keys += ["ebn_c", "ebn_S"]
 
     for shift_name, x_ood in ood_sets.items():
         ood_sig = extract_model_signals(model, x_ood, device=device)
@@ -263,8 +270,9 @@ def evaluate_ood_detection(
             "one_minus_msp": (id_sig["one_minus_msp"], ood_sig["one_minus_msp"]),
             "free_energy": (id_sig["free_energy"], ood_sig["free_energy"]),
         }
-        if is_ebn:
+        if has_u:
             scores_map["ebn_u"] = (id_sig["u_final"], ood_sig["u_final"])
+        if has_u and has_c:
             scores_map["ebn_c"] = (id_sig["c_final"], ood_sig["c_final"])
             scores_map["ebn_S"] = (
                 id_sig["u_final"] + gamma * id_sig["c_final"],
@@ -367,7 +375,7 @@ def evaluate_split_conformal(
 
     # 3. EBN Difficulty-Scaled Nonconformity Score (Proposition 4):
     #    s_ebn(x, y) = (1 - pi_y(x)) / (sigma_0 + kappa * S_norm(x))
-    if "u_final" in cal_sig:
+    if "u_final" in cal_sig and "c_final" in cal_sig:
         std_u = float(np.std(cal_sig["u_final"]))
         std_c = float(np.std(cal_sig["c_final"]))
         gamma = std_u / max(std_c, 1e-6)
@@ -429,6 +437,7 @@ def _run_online_tta_stream(
     """Execute online episodic/continual TTA on a corrupted stream and measure accuracy & collapse."""
     model = copy.deepcopy(base_model).to(device)
     model.eval()
+    has_u = isinstance(model, (ExecutiveBiddingNetwork, OpenLoopAEMoE))
     is_ebn = isinstance(model, ExecutiveBiddingNetwork)
 
     if method == "source_frozen":
@@ -472,7 +481,7 @@ def _run_online_tta_stream(
             # EATA (Niu et al., ICML 2022): filter out high output-entropy unreliable samples
             gate = ent.detach() < eata_ent_thresh
         elif method == "ebn_u_gate":
-            assert is_ebn
+            assert has_u
             gate = out["u_final"].detach() <= tau_u
         elif method == "ebn_uc_gate":
             assert is_ebn
@@ -526,9 +535,10 @@ def evaluate_anticollapse_tta(
       - Ordered in class-correlated blocks (strong temporal label shift that triggers TENT collapse).
     """
     val_sig = extract_model_signals(model, x_val_clean, device=device)
-    is_ebn = "u_final" in val_sig
-    tau_u = float(np.quantile(val_sig["u_final"], 0.90)) if is_ebn else float("inf")
-    tau_c = float(np.quantile(val_sig["c_final"], 0.90)) if is_ebn else float("inf")
+    has_u = "u_final" in val_sig
+    has_c = "c_final" in val_sig
+    tau_u = float(np.quantile(val_sig["u_final"], 0.90)) if has_u else float("inf")
+    tau_c = float(np.quantile(val_sig["c_final"], 0.90)) if has_c else float("inf")
 
     # Stratified subsample (class-ordered!) so stream horizon is fixed across small & 10k datasets
     y_np_all = y_test_clean.cpu().numpy()
@@ -557,12 +567,14 @@ def evaluate_anticollapse_tta(
     y_stream = torch.cat([y_ord, y_ord, y_ord, y_ord, y_ord, y_ord], dim=0)
 
     methods = ["source_frozen", "tent_ungated", "eata_entropy_gate"]
-    if is_ebn:
-        methods += ["ebn_u_gate", "ebn_uc_gate"]
+    if has_u:
+        methods.append("ebn_u_gate")
+    if has_u and has_c:
+        methods.append("ebn_uc_gate")
 
     out: Dict[str, Any] = {
-        "tau_u_val90": tau_u if is_ebn else None,
-        "tau_c_val90": tau_c if is_ebn else None,
+        "tau_u_val90": tau_u if has_u else None,
+        "tau_c_val90": tau_c if has_c else None,
         "by_batch_size": {},
     }
     for bs in batch_sizes:

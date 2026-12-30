@@ -23,8 +23,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
 
-from ebn.model import EBNConfig, ExecutiveBiddingNetwork, GridEBN, GridEBNConfig, _logit, _safe_num_groups
-from ebn.ops import compute_halting_distribution
+from ebn.model import EBNConfig, ExecutiveBiddingNetwork, GridEBN, GridEBNConfig, LocalSpecialist, _logit, _safe_num_groups
+from ebn.ops import compute_halting_distribution, normalized_usage_entropy, sparsemax
 from ebn.utils import count_parameters
 
 
@@ -397,6 +397,235 @@ class LoopedTopKMoE(nn.Module):
             "expected_steps": torch.full((b,), float(t_max), device=x.device, dtype=x.dtype),
             "weights": torch.stack(weights_list, dim=1),
             "aux_balance_loss": aux_total / float(max(t_max, 1)),
+        }
+
+
+class OpenLoopAEMoE(nn.Module):
+    """Static 1-Step Open-Loop Autoencoder-Routed MoE (Expert Gate 2017 / Compression is Routing 2025 analogue).
+
+    Uses the exact same low-rank autoencoder competence energy E_k(sg(z)), Sparsemax
+    routing, and Amortized-EM / vigilance training as EBN, but executes ONLY a single
+    open-loop forward pass (T=1) with NO iterative latent thinking, NO stateful
+    executive, NO FiLM modulation, and NO epistemic conflict C_t.
+    """
+
+    def __init__(
+        self,
+        input_dim: int,
+        output_dim: int,
+        d_model: int = 64,
+        num_specialists: int = 6,
+        bottleneck_dim: int = 4,
+        specialist_hidden_dim: int = 64,
+        step_input_dim: int = 0,
+        tau_bid: float = 0.05,
+        bid_noise_std: float = 0.0,
+        vigilance_energy: Optional[float] = None,
+        maturity_scale: float = 30.0,
+    ) -> None:
+        super().__init__()
+        self.d_model = d_model
+        self.num_specialists = num_specialists
+        self.tau_bid = float(tau_bid)
+        self.bid_noise_std = float(bid_noise_std)
+        self.vigilance_energy = vigilance_energy
+        self.maturity_scale = float(maturity_scale)
+
+        self.encoder = nn.Sequential(
+            nn.Linear(input_dim, d_model),
+            nn.LayerNorm(d_model),
+            nn.GELU(),
+            nn.Linear(d_model, d_model),
+            nn.LayerNorm(d_model),
+        )
+        self.step_proj = nn.Linear(step_input_dim, d_model) if step_input_dim > 0 else None
+        self.step_norm = nn.LayerNorm(d_model) if step_input_dim > 0 else None
+        self.specialists = nn.ModuleList(
+            [
+                LocalSpecialist(
+                    d_model=d_model,
+                    bottleneck_dim=bottleneck_dim,
+                    hidden_dim=specialist_hidden_dim,
+                    mod_dim=0,
+                    use_bidding=True,
+                    use_film=False,
+                )
+                for _ in range(num_specialists)
+            ]
+        )
+        self.workspace_norm = nn.LayerNorm(d_model)
+        self.readout = nn.Linear(d_model, output_dim)
+
+        self.register_buffer("spec_usage_count", torch.zeros(num_specialists))
+        self.register_buffer("virgin_tie_break", torch.linspace(0.0, 0.02, num_specialists))
+        self._last_extra_flops: int = 0
+
+    def extra_flops_last_forward(self) -> int:
+        return self._last_extra_flops
+
+    def forward(
+        self,
+        x: Tensor,
+        step_inputs: Optional[Tensor] = None,
+        knockout_mask: Optional[Union[Tensor, Sequence[int]]] = None,
+        **kwargs,
+    ) -> Dict[str, Tensor]:
+        b = x.size(0)
+        k_num = self.num_specialists
+        active_mask: Optional[Tensor] = None
+        if knockout_mask is not None:
+            if isinstance(knockout_mask, Tensor):
+                active_mask = knockout_mask.to(device=x.device, dtype=torch.bool)
+                if active_mask.ndim == 1:
+                    active_mask = active_mask.unsqueeze(0).expand(b, -1)
+            else:
+                active_mask = torch.ones((b, k_num), device=x.device, dtype=torch.bool)
+                for idx in knockout_mask:
+                    active_mask[:, int(idx)] = False
+
+        z_0 = self.encoder(x)
+        if self.step_proj is not None and self.step_norm is not None and step_inputs is not None:
+            z_0 = self.step_norm(z_0 + self.step_proj(step_inputs).mean(dim=1))
+
+        energies = torch.stack([s.compute_energy(z_0) for s in self.specialists], dim=-1)  # (B, K)
+        deltas = torch.stack([s.propose_action(z_0, None) for s in self.specialists], dim=1)  # (B, K, D)
+
+        e_sg = energies.detach()
+        if self.training and self.vigilance_energy is not None:
+            rho = (self.spec_usage_count / (self.spec_usage_count + self.maturity_scale)).clamp(0.0, 1.0)
+            e_bid = rho.unsqueeze(0) * e_sg + (1.0 - rho).unsqueeze(0) * (
+                float(self.vigilance_energy) + self.virgin_tie_break.unsqueeze(0)
+            )
+        else:
+            e_bid = e_sg
+
+        bid_logits = -e_bid / max(self.tau_bid, 1e-4)
+        if self.bid_noise_std > 0.0 and self.training:
+            bid_logits = bid_logits + torch.randn_like(bid_logits) * self.bid_noise_std
+
+        if active_mask is not None:
+            u_val = e_sg.masked_fill(~active_mask, float("inf")).min(dim=-1).values
+        else:
+            u_val = e_sg.min(dim=-1).values
+
+        w = sparsemax(bid_logits, dim=-1, mask=active_mask)
+        if self.training and self.vigilance_energy is not None and active_mask is None:
+            self.spec_usage_count.add_(w.detach().pow(2).mean(dim=0))
+
+        agg = (w.unsqueeze(-1) * deltas).sum(dim=1)
+        z_1 = self.workspace_norm(z_0 + agg)
+        preds = self.readout(z_1)
+
+        self._last_extra_flops = int(b * (k_num * 3 * self.d_model + 2 * k_num * self.d_model + self.d_model))
+        w_seq = w.unsqueeze(1)
+        return {
+            "preds": preds,
+            "step_preds": preds.unsqueeze(1),
+            "p_halt": torch.ones((b, 1), device=x.device, dtype=x.dtype),
+            "expected_steps": torch.ones(b, device=x.device, dtype=x.dtype),
+            "weights": w_seq,
+            "energies": energies.unsqueeze(1),
+            "arb_logits": bid_logits.unsqueeze(1),
+            "u_final": u_val,
+            "usage_entropy": normalized_usage_entropy(w_seq),
+        }
+
+
+class TRMRecursiveNet(nn.Module):
+    """Tiny Recursive Model baseline (analogous to TRM, Jolicoeur-Martineau, Oct 2025, arXiv:2510.04871).
+
+    Maintains two persistent latent representations — an answer state `y_t` and a latent
+    reasoning scratchpad `z_t` — updated recursively by a single tiny weight-tied 2-layer
+    residual network (`n_inner=2` latent refinements `z <- net(x + y + z)` followed by
+    an answer refinement `y <- net(y + z)` per outer step). Monolithic (no modular
+    specialists, no competence bidding, no Sparsemax isolation, no metacognitive signals).
+    """
+
+    def __init__(
+        self,
+        input_dim: int,
+        output_dim: int,
+        d_model: int = 64,
+        hidden_dim: int = 192,
+        max_steps: int = 6,
+        n_inner: int = 2,
+        step_input_dim: int = 0,
+    ) -> None:
+        super().__init__()
+        self.d_model = d_model
+        self.max_steps = max_steps
+        self.n_inner = n_inner
+
+        self.encoder = nn.Sequential(
+            nn.Linear(input_dim, d_model),
+            nn.LayerNorm(d_model),
+            nn.GELU(),
+            nn.Linear(d_model, d_model),
+            nn.LayerNorm(d_model),
+        )
+        if step_input_dim > 0:
+            self.step_encoder = nn.Linear(step_input_dim, d_model)
+            self.eos_step_embed = nn.Parameter(torch.zeros(1, step_input_dim))
+            self.step_norm = nn.LayerNorm(d_model)
+        else:
+            self.step_encoder = None
+            self.eos_step_embed = None
+            self.step_norm = None
+
+        self.z_init = nn.Parameter(torch.zeros(1, d_model))
+        self.y_init = nn.Parameter(torch.zeros(1, d_model))
+
+        # Single tiny shared 2-layer residual MLP (core TRM design)
+        self.core_norm = nn.LayerNorm(d_model)
+        self.core_fc1 = nn.Linear(d_model, hidden_dim)
+        self.core_fc2 = nn.Linear(hidden_dim, d_model)
+        self.state_norm_z = nn.LayerNorm(d_model)
+        self.state_norm_y = nn.LayerNorm(d_model)
+        self.readout = nn.Linear(d_model, output_dim)
+
+    def _core_mlp(self, h: Tensor) -> Tensor:
+        return self.core_fc2(F.gelu(self.core_fc1(self.core_norm(h))))
+
+    def forward(
+        self,
+        x: Tensor,
+        step_inputs: Optional[Tensor] = None,
+        max_steps: Optional[int] = None,
+        **kwargs,
+    ) -> Dict[str, Tensor]:
+        b = x.size(0)
+        t_max = self.max_steps if max_steps is None else int(max_steps)
+
+        x_enc = self.encoder(x)
+        y = self.y_init.expand(b, -1) + x_enc
+        z = self.z_init.expand(b, -1)
+
+        step_preds: List[Tensor] = []
+        for t in range(t_max):
+            x_step = x_enc
+            if self.step_encoder is not None and self.step_norm is not None:
+                if step_inputs is not None and t < step_inputs.size(1):
+                    c_step = step_inputs[:, t]
+                else:
+                    assert self.eos_step_embed is not None
+                    c_step = self.eos_step_embed.expand(b, -1)
+                x_step = self.step_norm(x_enc + self.step_encoder(c_step))
+
+            # TRM inner latent reasoning cycles: z <- LN(z + net(x_step + y + z))
+            for _ in range(self.n_inner):
+                z = self.state_norm_z(z + self._core_mlp(x_step + y + z))
+            # TRM answer refinement step: y <- LN(y + net(y + z))
+            y = self.state_norm_y(y + self._core_mlp(y + z))
+            step_preds.append(self.readout(y))
+
+        step_preds_t = torch.stack(step_preds, dim=1)
+        p_halt = torch.zeros((b, t_max), device=x.device, dtype=x.dtype)
+        p_halt[:, -1] = 1.0
+        return {
+            "preds": step_preds_t[:, -1],
+            "step_preds": step_preds_t,
+            "p_halt": p_halt,
+            "expected_steps": torch.full((b,), float(t_max), device=x.device, dtype=x.dtype),
         }
 
 
@@ -1208,6 +1437,28 @@ def build_iso_param_suite(
         tolerance=tolerance,
     )
 
+    # Static 1-Step Open-Loop AE-Routed MoE (Expert Gate 2017 / Compression is Routing 2025)
+    models["OpenLoop_AE_MoE"], _ = match_param_budget(
+        lambda w: OpenLoopAEMoE(
+            input_dim=ebn_cfg.input_dim,
+            output_dim=ebn_cfg.output_dim,
+            d_model=ebn_cfg.d_model,
+            num_specialists=ebn_cfg.num_specialists,
+            bottleneck_dim=ebn_cfg.bottleneck_dim,
+            specialist_hidden_dim=w,
+            step_input_dim=ebn_cfg.step_input_dim,
+            tau_bid=ebn_cfg.tau_bid,
+            bid_noise_std=ebn_cfg.bid_noise_std,
+            vigilance_energy=ebn_cfg.vigilance_energy,
+            maturity_scale=ebn_cfg.maturity_scale,
+        ),
+        target_params=target,
+        min_width=8,
+        max_width=512,
+        step=1,
+        tolerance=tolerance,
+    )
+
     # Iterative Weight-Tied Top-k MoE (LoopMoE 2026 baseline)
     models["Looped_MoE"], _ = match_param_budget(
         lambda w: LoopedTopKMoE(
@@ -1225,6 +1476,24 @@ def build_iso_param_suite(
         min_width=8,
         max_width=512,
         step=1,
+        tolerance=tolerance,
+    )
+
+    # Tiny Recursive Model (TRM 2025 dual-state recursive latent reasoning baseline)
+    models["TRM_Recursive"], _ = match_param_budget(
+        lambda w: TRMRecursiveNet(
+            input_dim=ebn_cfg.input_dim,
+            output_dim=ebn_cfg.output_dim,
+            d_model=ebn_cfg.d_model,
+            hidden_dim=w,
+            max_steps=ebn_cfg.max_steps,
+            n_inner=2,
+            step_input_dim=ebn_cfg.step_input_dim,
+        ),
+        target_params=target,
+        min_width=16,
+        max_width=2048,
+        step=2,
         tolerance=tolerance,
     )
 

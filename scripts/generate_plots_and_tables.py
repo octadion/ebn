@@ -52,7 +52,9 @@ PALETTE: Dict[str, str] = {
     "V0_Static_ResMLP": "#4D4D4D",   # Dark gray
     "V0_Static_Transformer": "#999999",
     "MoE_TopK": "#D55E00",           # Vermilion
+    "OpenLoop_AE_MoE": "#F0E442",    # Yellow-gold (Expert Gate / Compression-is-Routing)
     "Looped_MoE": "#B2182B",         # Deep crimson (key 2026 baseline)
+    "TRM_Recursive": "#332288",      # Indigo (TRM 2025 recursive baseline)
     "V1_Blind_Looped": "#8C564B",    # Brown
     "PonderNet": "#6A3D9A",          # Purple
     "RIMs": "#7F7F7F",               # Gray
@@ -70,7 +72,9 @@ SHORT_LABELS: Dict[str, str] = {
     "V0_Static_ResMLP": "Static ResMLP",
     "V0_Static_Transformer": "Transformer",
     "MoE_TopK": "Top-$k$ MoE",
+    "OpenLoop_AE_MoE": "Open-Loop AE-MoE",
     "Looped_MoE": "Looped MoE",
+    "TRM_Recursive": "TRM Recursive",
     "V1_Blind_Looped": "Blind Looped",
     "PonderNet": "PonderNet",
     "RIMs": "RIMs",
@@ -149,8 +153,8 @@ def plot_fig1_suite1a(s1a: Dict[str, Any], fig_dir: Path) -> None:
     # Panel (a): Length Extrapolation Curve
     ax = axes[0]
     plot_order = [
-        "V5_EBN_Full", "V2_multi_agent", "PonderNet", "Looped_MoE",
-        "V1_Blind_Looped", "V0_Static_ResMLP", "MoE_TopK", "V0_Static_Transformer",
+        "V5_EBN_Full", "V2_multi_agent", "PonderNet", "Looped_MoE", "TRM_Recursive",
+        "OpenLoop_AE_MoE", "V1_Blind_Looped", "V0_Static_ResMLP", "MoE_TopK", "V0_Static_Transformer",
     ]
     lens = [1, 2, 3, 4, 5, 6, 8]
     ax.axvspan(0.8, 3.3, color="#E8F4FA", alpha=0.65, label=r"ID Train ($L \leq 3$)")
@@ -255,8 +259,8 @@ def plot_fig2_continual(
         ax_idx += 1
         models = s2a["models"]
         order = [
-            "V5_EBN_Full", "V4_no_film", "V2_multi_agent", "MoE_TopK",
-            "KAN_BSpline", "Looped_MoE", "V0_Static_ResMLP", "PonderNet", "V1_Blind_Looped",
+            "V5_EBN_Full", "V4_no_film", "V2_multi_agent", "OpenLoop_AE_MoE", "MoE_TopK",
+            "KAN_BSpline", "Looped_MoE", "TRM_Recursive", "V0_Static_ResMLP", "PonderNet", "V1_Blind_Looped",
         ]
         present = [m for m in order if m in models]
         means = [models[m]["final_avg_mse"]["mean"] for m in present]
@@ -279,8 +283,8 @@ def plot_fig2_continual(
         primary_title = "Split-CIFAR-10" if s2b_cifar is not None else "Split-MNIST"
         models = primary["models"]
         order = [
-            "V5_EBN_Full", "V4_no_film", "V5_no_conflict", "V2_multi_agent",
-            "LwF_ResMLP", "EWC_ResMLP", "V0_Static_ResMLP", "MoE_TopK", "Looped_MoE", "PonderNet", "RIMs",
+            "V5_EBN_Full", "V4_no_film", "V5_no_conflict", "V2_multi_agent", "OpenLoop_AE_MoE",
+            "LwF_ResMLP", "EWC_ResMLP", "V0_Static_ResMLP", "MoE_TopK", "Looped_MoE", "TRM_Recursive", "PonderNet", "RIMs",
         ]
         present = [m for m in order if m in models]
         til_m = [models[m]["til_acc"]["mean"] * 100.0 for m in present]
@@ -329,7 +333,7 @@ def plot_fig3_reliability(s4: Dict[str, Any], dataset_label: str, fig_dir: Path)
 
     # Panel (a): Suite 4A Specialist Knockout (Worst-Case Accuracy Drop)
     ax = axes[0]
-    ko_order = ["V5_EBN_Full", "V5_no_conflict", "V4_no_film", "V2_multi_agent", "Looped_MoE", "MoE_TopK"]
+    ko_order = ["V5_EBN_Full", "V5_no_conflict", "V4_no_film", "V2_multi_agent", "OpenLoop_AE_MoE", "Looped_MoE", "MoE_TopK"]
     present = [m for m in ko_order if m in models and "ko1_worst_drop" in models[m]["knockout"]]
     x = np.arange(len(present))
     w = 0.36
@@ -482,8 +486,8 @@ def generate_latex_tables(master: Dict[str, Any], table_dir: Path) -> None:
         models = s1a["models"]
         tests = s1a.get("paired_tests_vs_V5", {})
         order = [
-            "V0_Static_ResMLP", "V0_Static_Transformer", "MoE_TopK", "Looped_MoE",
-            "V1_Blind_Looped", "PonderNet", "RIMs",
+            "V0_Static_ResMLP", "V0_Static_Transformer", "MoE_TopK", "OpenLoop_AE_MoE", "Looped_MoE",
+            "TRM_Recursive", "V1_Blind_Looped", "PonderNet", "RIMs",
             "V2_multi_agent", "V3_exec_only", "V4_no_film", "V5_no_conflict", "V5_EBN_Full",
         ]
         lines = [
@@ -524,8 +528,8 @@ def generate_latex_tables(master: Dict[str, Any], table_dir: Path) -> None:
         s2m = suites.get("suite_2b_split_mnist", {}).get("models", {})
         s2c = suites.get("suite_2b_split_cifar10", suites.get("suite_2b_digits", {})).get("models", {})
         order = [
-            "V0_Static_ResMLP", "EWC_ResMLP", "LwF_ResMLP", "MoE_TopK", "Looped_MoE",
-            "V1_Blind_Looped", "PonderNet", "RIMs", "KAN_BSpline",
+            "V0_Static_ResMLP", "EWC_ResMLP", "LwF_ResMLP", "MoE_TopK", "OpenLoop_AE_MoE", "Looped_MoE",
+            "TRM_Recursive", "V1_Blind_Looped", "PonderNet", "RIMs", "KAN_BSpline",
             "V2_multi_agent", "V3_exec_only", "V4_no_film", "V5_no_conflict", "V5_EBN_Full",
         ]
         lines = [
@@ -561,7 +565,7 @@ def generate_latex_tables(master: Dict[str, Any], table_dir: Path) -> None:
     s4_key = next((k for k in ("suite_4_split_cifar10", "suite_4_split_mnist", "suite_4_digits") if k in suites), None)
     if s4_key is not None:
         s4 = suites[s4_key]["models"]
-        order = ["V0_Static_ResMLP", "MoE_TopK", "Looped_MoE", "V2_multi_agent", "V4_no_film", "V5_no_conflict", "V5_EBN_Full"]
+        order = ["V0_Static_ResMLP", "MoE_TopK", "OpenLoop_AE_MoE", "Looped_MoE", "TRM_Recursive", "V2_multi_agent", "V4_no_film", "V5_no_conflict", "V5_EBN_Full"]
         lines = [
             r"\begin{table}[t]",
             r"\centering",
