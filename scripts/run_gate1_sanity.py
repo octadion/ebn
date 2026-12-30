@@ -37,6 +37,7 @@ from ebn import (  # noqa: E402
     EBNCompositeLoss,
     EBNConfig,
     ExecutiveBiddingNetwork,
+    LoopedTopKMoE,
     PonderNetBaseline,
     TopKMoE,
     build_iso_param_suite,
@@ -245,7 +246,7 @@ def _compute_batch_loss(
         return l_task + beta_ponder * l_ponder
 
     l_task = F.mse_loss(outputs["preds"], targets)
-    if isinstance(model, TopKMoE) and beta_balance > 0.0 and "aux_balance_loss" in outputs:
+    if isinstance(model, (TopKMoE, LoopedTopKMoE)) and beta_balance > 0.0 and "aux_balance_loss" in outputs:
         return l_task + beta_balance * outputs["aux_balance_loss"]
     return l_task
 

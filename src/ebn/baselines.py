@@ -294,6 +294,112 @@ class TopKMoE(nn.Module):
         }
 
 
+class LoopedTopKMoE(nn.Module):
+    """Weight-tied Iterative Top-k MoE baseline (analogous to LoopMoE, Chen et al. 2026).
+
+    Combines iterative latent looping with learned linear Top-k MoE routing and Switch
+    load-balancing loss, WITHOUT low-rank autoencoder competence sensors, Sparsemax
+    manifold isolation, metacognitive executive, FiLM, or adaptive halting.
+    """
+
+    def __init__(
+        self,
+        input_dim: int,
+        output_dim: int,
+        d_model: int = 64,
+        num_experts: int = 6,
+        expert_hidden_dim: int = 64,
+        top_k: int = 2,
+        max_steps: int = 6,
+        step_input_dim: int = 0,
+        use_input_recall: bool = False,
+    ) -> None:
+        super().__init__()
+        self.d_model = d_model
+        self.num_experts = num_experts
+        self.max_steps = max_steps
+
+        self.encoder = nn.Sequential(
+            nn.Linear(input_dim, d_model),
+            nn.LayerNorm(d_model),
+            nn.GELU(),
+            nn.Linear(d_model, d_model),
+            nn.LayerNorm(d_model),
+        )
+        if step_input_dim > 0:
+            self.step_encoder = nn.Linear(step_input_dim, d_model)
+            self.eos_step_embed = nn.Parameter(torch.zeros(1, step_input_dim))
+            self.step_norm = nn.LayerNorm(d_model)
+        else:
+            self.step_encoder = None
+            self.eos_step_embed = None
+            self.step_norm = None
+
+        self.recall_proj = nn.Linear(d_model, d_model) if use_input_recall else None
+        self.moe_layer = _TopKMoELayer(d_model, num_experts, expert_hidden_dim, top_k)
+        self.workspace_norm = nn.LayerNorm(d_model)
+        self.readout = nn.Linear(d_model, output_dim)
+
+    def forward(
+        self,
+        x: Tensor,
+        step_inputs: Optional[Tensor] = None,
+        max_steps: Optional[int] = None,
+        knockout_mask: Optional[Union[Tensor, Sequence[int]]] = None,
+        **kwargs,
+    ) -> Dict[str, Tensor]:
+        b = x.size(0)
+        t_max = self.max_steps if max_steps is None else int(max_steps)
+
+        active_mask: Optional[Tensor] = None
+        if knockout_mask is not None:
+            if isinstance(knockout_mask, Tensor):
+                active_mask = knockout_mask.to(device=x.device, dtype=torch.bool)
+                if active_mask.ndim == 1:
+                    active_mask = active_mask.unsqueeze(0).expand(b, -1)
+            else:
+                active_mask = torch.ones((b, self.num_experts), device=x.device, dtype=torch.bool)
+                for idx in knockout_mask:
+                    active_mask[:, int(idx)] = False
+
+        z_0 = self.encoder(x)
+        z = z_0
+        step_preds = []
+        weights_list = []
+        aux_total = x.new_zeros(())
+
+        for t in range(t_max):
+            z_in = z
+            if self.step_encoder is not None and self.step_norm is not None:
+                if step_inputs is not None and t < step_inputs.size(1):
+                    c_step = step_inputs[:, t]
+                else:
+                    assert self.eos_step_embed is not None
+                    c_step = self.eos_step_embed.expand(b, -1)
+                z_in = self.step_norm(z_in + self.step_encoder(c_step))
+            if self.recall_proj is not None:
+                z_in = z_in + self.recall_proj(z_0)
+
+            h_out, w_t, aux_t = self.moe_layer(z_in, active_mask=active_mask)
+            delta = h_out - z_in
+            z = self.workspace_norm(z + delta)
+            step_preds.append(self.readout(z))
+            weights_list.append(w_t)
+            aux_total = aux_total + aux_t
+
+        step_preds_t = torch.stack(step_preds, dim=1)
+        p_halt = torch.zeros((b, t_max), device=x.device, dtype=x.dtype)
+        p_halt[:, -1] = 1.0
+        return {
+            "preds": step_preds_t[:, -1],
+            "step_preds": step_preds_t,
+            "p_halt": p_halt,
+            "expected_steps": torch.full((b,), float(t_max), device=x.device, dtype=x.dtype),
+            "weights": torch.stack(weights_list, dim=1),
+            "aux_balance_loss": aux_total / float(max(t_max, 1)),
+        }
+
+
 # ============================================================================
 # V1: Blind Looped Network (Weight-Tied, Fixed T Iterations)
 # ============================================================================
@@ -1094,6 +1200,26 @@ def build_iso_param_suite(
             num_layers=2,
             top_k=2,
             step_input_dim=ebn_cfg.step_input_dim,
+        ),
+        target_params=target,
+        min_width=8,
+        max_width=512,
+        step=1,
+        tolerance=tolerance,
+    )
+
+    # Iterative Weight-Tied Top-k MoE (LoopMoE 2026 baseline)
+    models["Looped_MoE"], _ = match_param_budget(
+        lambda w: LoopedTopKMoE(
+            input_dim=ebn_cfg.input_dim,
+            output_dim=ebn_cfg.output_dim,
+            d_model=ebn_cfg.d_model,
+            num_experts=ebn_cfg.num_specialists,
+            expert_hidden_dim=w,
+            top_k=2,
+            max_steps=ebn_cfg.max_steps,
+            step_input_dim=ebn_cfg.step_input_dim,
+            use_input_recall=ebn_cfg.use_input_recall,
         ),
         target_params=target,
         min_width=8,

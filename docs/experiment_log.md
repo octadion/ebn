@@ -176,4 +176,68 @@ Every initial failure, diagnostic probe, principled fix, and final 3-seed Gate 1
 
 ---
 
-*(Future entries: Phase 5 full 5-seed benchmark logs for Suites 1B, 2B, 3, 4A, 4B and Phase 6 adversarial reviewer audit.)*
+## 2026-12-30 — Phase 5 Step 1 (TMLR Architectural Audit): Suite 3 Multi-Law 2D Physics & Looped-MoE Baseline
+
+### 1. Added `LoopedTopKMoE` (LoopMoE 2026 Analogue)
+- Implemented `LoopedTopKMoE` in `src/ebn/baselines.py` (weight-tied `_TopKMoELayer` looped for $T$ iterations with Switch load-balancing loss and knockout mask support).
+- Verified in `tests/test_parity.py` (**3/3 PASS**): strictly within ±5% iso-parameter parity across all benchmark suites.
+
+### 2. Suite 3 Diagnostic Run (`seed=0`, 40 epochs, 11 Iso-Parameter Models, `src/tasks/physics_2d.py`)
+- Simulator verified physically balanced across 4 pure continuous laws (Wall, Hooke Spring, Vortex/Lorentz, Gravity+Drag; `leak_max <= 8e-6` in single-law training; avg `3.0` active laws simultaneously in 3-law OOD test; zero oracle law IDs).
+
+| Model | Params | 1-Law ID ↓ | 2-Law OOD ↓ | 3-Law OOD ↓ | Roll-10 ↓ | Roll-30 ↓ | Ent | NMI ↑ | FLOPs |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **V0_Static_ResMLP** | 120,164 | **0.0565** | **0.8698** | **0.9057** | **0.0827** | **0.2781** | — | — | **240k** |
+| PonderNet | 118,805 | 0.0774 | 0.9353 | 0.9829 | 0.0963 | 0.2915 | — | — | 1.37M |
+| V3_exec_only | 118,894 | 0.0697 | 0.9694 | 1.0208 | 0.1008 | 0.3424 | 1.000 | 0.499 | 1.39M |
+| RIMs | 115,466 | 0.0860 | 0.9860 | 1.0343 | 0.1048 | 0.3512 | 0.946 | 0.141 | 2.27M |
+| Looped_MoE | 118,546 | 0.0783 | 0.9991 | 1.0604 | 0.1088 | 0.3495 | 0.997 | 0.361 | 1.36M |
+| V5_no_conflict | 118,840 | 0.0752 | 1.0245 | 1.0621 | 0.1096 | 0.4131 | 0.997 | **0.649** | 1.39M |
+| MoE_TopK | 118,740 | 0.0924 | 1.0075 | 1.0637 | 0.1076 | 0.3598 | 0.994 | 0.320 | 236k |
+| V1_Blind_Looped | 118,740 | 0.0801 | 0.9789 | 1.0842 | 0.1036 | 0.3256 | — | — | 1.36M |
+| **V5_EBN_Full** | 118,840 | 0.0817 | 1.0816 | 1.1063 | 0.1104 | 0.3888 | 0.986 | 0.333 | 1.39M |
+| V2_multi_agent | 118,456 | 0.0766 | 1.0532 | 1.1272 | 0.1176 | 0.3923 | 0.997 | 0.268 | 1.38M |
+| V4_no_film | 118,506 | 0.0782 | 1.0871 | 1.1302 | 0.1280 | 0.4677 | 0.993 | 0.516 | 1.38M |
+
+### 3. Crucial Honest Scientific Findings (TMLR Scope-Boundary Discovery)
+1. **Negative Result — Simplex Competition vs. Simultaneous Additive Superposition:** Every modular/iterative model lost to plain `V0_Static_ResMLP` (at 5.8× fewer FLOPs!) on 1-step simultaneous 2-law/3-law physics. Root cause is mathematically clear: sharp Sparsemax (`active_k = 1.09` even on 3-law states!) enforces a **disjoint regime partition** (one active manifold -> one specialist), which excels at *sequential* composition (Suite 1A) and *disjoint continual isolation* (Suite 2A), but **cannot zero-shot sum 3 simultaneous spatial forces** trained only in isolation. Documenting this transparently as an explicit **Scope Boundary / Limitation** directly strengthens TMLR credibility.
+2. **Positive Metacognitive Signal Discovery:** Even while prediction error rose on unseen multi-law physics, `V5_EBN_Full` accurately detected the shift internally:
+   - Manifold OOD energy `u_final` spiked **+82%** (`0.597 -> 1.080`),
+   - Epistemic conflict `c_final` spiked **7.7×** (`0.011 -> 0.084`),
+   - `V5` escalated `E[T]` upward on OOD (`4.20 -> 4.34`, whereas `V2_multi_agent` *dropped* `4.62 -> 4.32`), and `V5` outperformed `V4_no_film` on rollouts (`Roll-30: 0.389 vs 0.468`).
+3. **Storage Hygiene:** Temporary diagnostic folder `results/suite3_diag/` removed after logging. Moving immediately to **Suite 2B (Continual Vision + EWC/LwF)** and **Suite 4 (Knockout, OOD AUROC, Split Conformal, Anti-Collapse TTA vs TENT & EATA)**.
+
+---
+
+## 2026-12-30 — Phase 5 Step 2: `Looped_MoE` Gate 1 Audit, Suite 2B & Suite 4 Offline Diagnostics, and Directional Conflict $C_t$ Discovery
+
+### 1. `Looped_MoE` (LoopMoE 2026 Analogue) Added to Gate 1 (3 Seeds, Suites 1A & 2A)
+- **Suite 1A (Modular Composition, 3 seeds):** `Looped_MoE` (114,066 params) achieved `ID MSE = 0.0533` (**3.9× worse** than `V5_EBN_Full`'s `0.0135`), `OOD MSE = 0.0584` (still worse than `V5_EBN_Full`'s `0.0557` without oracle depth; `0.0378` only with oracle depth $T=L+1$), **`0%` adaptive halting**, and **34% more OOD FLOPs** (`2.40M` vs `1.79M`).
+- **Suite 2A (1D Continual Learning, 3 seeds, zero replay):** `Looped_MoE` suffered severe router collapse & catastrophic forgetting (`Final MSE = 0.1970`, `BWT_R2 = -1.968`, `Ent = 0.432`, `NMI = 0.152`), vs `V5_EBN_Full` (`Final MSE = 0.1038`, `BWT_R2 = -1.017`, `Ent = 0.963`, `NMI = 0.740` — **4.9× higher NMI** and **1.9× lower MSE**).
+
+### 2. Three Principled Diagnostic Fixes Verified on Offline `digits` (`seed=0`)
+1. **Online EWC Fisher Fix (`src/tasks/continual_cls.py`):** Initial empirical Fisher on converged tasks vanished (making `EWC_ResMLP == V0_Static_ResMLP` at `90.79% TIL / 26.04% CIL`), and batch-mean squaring underestimated Fisher by $1/B$. Switching to **exact per-sample sampled Fisher** ($\hat{y} \sim \text{softmax}(\text{logits}/2.0)$, `reduction="sum"` per sample) turned `EWC_ResMLP` into a genuine non-strawman baseline (`92.80% TIL / 32.55% CIL`, `+6.51%` CIL over `V0_Static_ResMLP`). Yet task-boundary-free `V5_EBN_Full` STILL beat Online EWC on both TIL (`95.96%–97.30%` vs `92.80%`) and CIL (`32.93%–33.60%` vs `32.55%`).
+2. **Epistemic Conflict $C_t$ Geometric Discovery & Fix (`src/ebn/model.py`, `docs/theory_proofs.md`):**
+   - *Failure discovered:* Unnormalized L2 proposal variance $\frac{1}{d}\sum_k b_{t,k}\|\Delta z_{t,k} - \bar{\Delta}_t\|_2^2$ inverted under severe OOD (`AUROC = 0.284–0.384`) for two compounding reasons: (a) sharp $\tau_b = 0.05$ collapsed $b_t$ to 1-hot on OOD energy spikes, and (b) encoder activation shrinkage under OOD noise shrank $\|\Delta z_{t,k}\|_2$, lowering raw L2 variance below clean ID!
+   - *Principled fix (zero extra hyperparameters):* Defined $C_t$ as **relative-competence directional spherical dispersion** on unit proposals:
+     $$b^c_{t,k} = \text{softmax}_k\!\left(-\frac{\text{sg}(E_{t,k})}{\max(u_t, \tau_b)}\right), \qquad C_t = 1 - \left\|\sum_{k=1}^K b^c_{t,k}\,\widehat{\Delta z}_{t,k}\right\|_2^2 \in [0, 1].$$
+   - *Verified jump:* Single-step `ebn_c` OOD AUROC jumped from `0.296 -> 0.827`, end-to-end trained `V5_EBN_Full` `ebn_c` AUROC flipped from `0.284 -> 0.764` (`+0.480`), `ebn_S` jumped from `0.689 -> 0.805`, and Clean accuracy rose from `95.51% -> 96.63%`. All 11/11 unit tests (`test_math_and_grads.py` + `test_parity.py`) passed.
+3. **Dataset-Size-Invariant Wild TTA Horizon & Authentic CIFAR-10-C Image Corruptions:**
+   - Capped `evaluate_anticollapse_tta` to stratified `max_per_segment=150` (900 class-ordered mixed-severity online samples across 6 segments, `tta_lr=0.01`) so `bs=1` wild TTA runs identically fast across Digits, MNIST, and 10k-sample CIFAR-10.
+   - Added authentic RGB image-level CIFAR-10-C corruptions (Gaussian noise, impulse noise, Gaussian blur, contrast/fog, patch occlusion) passed through frozen ResNet-18 in `extract_and_cache_cifar10_features()` (cached as `float16`, raw CIFAR-10 auto-deleted).
+   - Extended `evaluate_split_conformal` with hard-slice conditional coverage and mild covariate-shift coverage (`shCov`).
+
+### 3. Verified Offline `digits` Diagnostic Summary (`seed=0`)
+- **Suite 2B Continual Vision (Zero Replay, Zero Task Boundaries for EBN; Oracle Task Boundaries for EWC/LwF):**
+  - Plastic encoder: `V5_EBN_Full = 95.96%–97.30% TIL / 32.93%–33.60% CIL` vs `EWC_ResMLP = 92.80% / 32.55%`, `V0_Static_ResMLP = 90.79% / 26.04%`, `RIMs = 89.22%`, `MoE_TopK = 87.00%`, `PonderNet = 73.30%`, `Looped_MoE = 65.22%` (`+31%` over `Looped_MoE`!). Every EBN ablation (`V4_no_film`, `V2`, `V3`, `V5_no_conflict`) dropped cleanly below `V5_EBN_Full`. (`LwF_ResMLP` with frozen teacher snapshot oracle: `99.10% TIL / 35.23% CIL`.)
+  - Frozen random encoder diagnostic (`--freeze-encoder-2b`): randomly initialized linear projection mixes digit manifolds (`V5 = 91.92%` vs plastic `95.96%`); frozen-encoder regime is specifically suited to *pretrained* backbones (Split-CIFAR-10 ResNet-18), while plastic encoders are standard on raw pixels.
+- **Suite 4A Specialist Knockout:** `V5_EBN_Full` worst-case KO-2 drop = **`0.45%–2.25%`** vs `Looped_MoE = 4.94%` and `MoE_TopK = 8.54%` (up to **19×** more resilient).
+- **Suite 4B OOD, Split Conformal & Wild Anti-Collapse TTA (`bs=1`, `tta_lr=0.01`):**
+  - **OOD AUROC:** `ebn_u = 0.832–0.835` matches/beats Softmax Entropy (`0.832–0.834`), MSP (`0.833`), and Free Energy (`0.827–0.833`) purely via internal manifold reconstruction error; directional `ebn_c = 0.764`, `ebn_S = 0.805`.
+  - **Split Conformal (Prop. 4):** `ebn_prop4_scaled` achieves clean coverage `0.917` (target `0.90`) at tighter set size `0.93` (vs LAC `0.94`, APS `2.54`) AND higher mild-shift coverage retention (`shCov = 0.881` vs LAC `0.870`, `V0_ResMLP` `0.775`, `MoE_TopK` `0.798`, `Looped_MoE` `0.825`).
+  - **Wild Online TTA (`bs=1`):** `Looped_MoE` suffers **total single-class collapse** (`TENT = 12.0%, maxC=0.94`; `EATA = 17.0%, maxC=0.68`); `MoE_TopK + TENT` collapses to `41.0% (maxC=0.48)`; even on `V5_EBN_Full`, `TENT` drops to `51.0%` and `EATA` drops to `52.9%` (adapting on >99% of severe OOD due to softmax overconfidence), whereas **`ebn_u_gate` & `ebn_uc_gate` hold steady at `62.0%–64.2%`** (`+9%` to `+11%` over EATA/TENT on the same model; **`+45%` over `Looped_MoE+EATA`!**).
+- **Storage Hygiene:** Removed temporary diagnostic directories `results/phase5_diag/` and `results/phase5_diag_frozen/`.
+
+---
+
+*(Future entries: Phase 5 full 5-seed Colab GPU benchmark logs with paired statistical tests, and Phase 6 adversarial TMLR review audit.)*

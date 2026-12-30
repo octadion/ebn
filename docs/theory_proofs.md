@@ -24,8 +24,9 @@ For each internal step $t = 0, 1, \dots, T_{\max} - 1$:
 3. **FiLM-Modulated Action Proposals:**
    $$\Delta z_{t,k} = f_k(z_t; g_{t-1}) = W_{k,2}\Big((1 + \gamma_k(g_{t-1})) \odot \phi(W_{k,1} z_t + b_{k,1}) + \beta_k(g_{t-1})\Big) + b_{k,2}.$$
 4. **Metacognitive Monitoring Signals (all stop-gradiented):**
-   $$u_t = \min_{k \in \{1,\dots,K\}} \text{sg}(E_{t,k}), \qquad \bar{\Delta}_t = \sum_{k=1}^K b_{t,k}\,\text{sg}(\Delta z_{t,k}),$$
-   $$C_t = \frac{1}{d}\sum_{k=1}^K b_{t,k}\left\|\text{sg}(\Delta z_{t,k}) - \bar{\Delta}_t\right\|_2^2, \qquad \delta_t = \frac{1}{d}\left\|\text{sg}(z_t) - \text{sg}(z_{t-1})\right\|_2^2.$$
+   $$u_t = \min_{k \in \{1,\dots,K\}} \text{sg}(E_{t,k}), \qquad b^c_{t,k} = \text{softmax}_k\!\left(-\frac{\text{sg}(E_{t,k})}{\max(u_t,\, \tau_b)}\right), \qquad \widehat{\Delta z}_{t,k} = \frac{\text{sg}(\Delta z_{t,k})}{\|\text{sg}(\Delta z_{t,k})\|_2 + \epsilon},$$
+   $$C_t = 1 - \left\|\sum_{k=1}^K b^c_{t,k}\,\widehat{\Delta z}_{t,k}\right\|_2^2 = \frac{1}{2}\sum_{j,k} b^c_{t,j} b^c_{t,k}\left\|\widehat{\Delta z}_{t,j} - \widehat{\Delta z}_{t,k}\right\|_2^2 \in [0, 1], \qquad \delta_t = \frac{1}{d}\left\|\text{sg}(z_t) - \text{sg}(z_{t-1})\right\|_2^2.$$
+   *(Epistemic conflict $C_t$ is the bounded spherical dispersion of specialist action directions weighted by relative competence $E_{t,k} / \max(u_t, \tau_b)$: it introduces zero extra hyperparameters, is invariant to action-norm shrinkage under OOD noise, vanishes when a single specialist dominates or proposals align, and approaches $1$ under multi-law ambiguity or off-manifold disagreement.)*
 5. **Top-Down Executive Update & Exact-Zero Sparsemax Arbitration:**
    $$s_t = \text{GRU}_\psi\!\left([z_t \| b_t \| u_t \| C_t \| \delta_t], s_{t-1}\right), \qquad v_t = -\frac{\text{sg}(E_t)}{\tau_b} + \alpha W_{\text{arb}} s_t,$$
    $$w_t = \text{Sparsemax}(v_t) \in \Delta^{K-1}, \qquad g_t = \tanh(W_{\text{mod}} s_t), \qquad \lambda_t = \sigma(w_{\text{halt}}^\top s_t + b_{\text{halt}}), \qquad \eta_t = \sigma(w_\eta^\top s_t + b_\eta).$$

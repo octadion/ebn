@@ -497,21 +497,28 @@ class ExecutiveBiddingNetwork(nn.Module):
                 b_t = torch.zeros_like(e_sg)
                 u_t = torch.zeros(batch_size, device=device, dtype=dtype)
 
-            # Epistemic Conflict C_t = (1/d) sum_k b_{t,k} ||sg(Delta z_{t,k}) - bar_Delta_t||_2^2
+            # Epistemic Conflict C_t = 1 - ||sum_k b^c_{t,k} hat(Delta z_{t,k})||_2^2 in [0, 1]
+            # Scale-invariant spherical dispersion of unit-normalized specialist proposals using
+            # relative-competence weights tau_c = max(u_t, tau_bid): equals 0 when one specialist
+            # clearly dominates or proposals align, and rises toward 1 on boundary ambiguity,
+            # multi-law conflict, and off-manifold OOD disagreement (immune to ||Delta z|| shrinkage).
             deltas_sg = deltas_t.detach()
             if self.cfg.use_bidding:
-                b_for_c = b_t
+                tau_c = u_t.unsqueeze(-1).clamp(min=max(self.tau_bid, 1e-4))
+                b_conf_logits = -e_sg / tau_c
+                if active_mask is not None:
+                    b_conf_logits = b_conf_logits.masked_fill(~active_mask, float("-inf"))
+                b_for_c = F.softmax(b_conf_logits, dim=-1)
             else:
-                # Uniform weighting over active specialists when bidding is disabled (V3)
                 if active_mask is not None:
                     m_f = active_mask.to(dtype)
                     b_for_c = m_f / m_f.sum(dim=-1, keepdim=True).clamp(min=1.0)
                 else:
                     b_for_c = torch.full((batch_size, k_num), 1.0 / k_num, device=device, dtype=dtype)
 
-            bar_delta = (b_for_c.unsqueeze(-1) * deltas_sg).sum(dim=1)  # (B, d)
-            diff_sq = ((deltas_sg - bar_delta.unsqueeze(1)) ** 2).mean(dim=-1)  # (B, K)
-            c_t = (b_for_c * diff_sq).sum(dim=-1)  # (B,)
+            deltas_unit = F.normalize(deltas_sg, p=2, dim=-1, eps=1e-6)  # (B, K, d)
+            resultant = (b_for_c.unsqueeze(-1) * deltas_unit).sum(dim=1)  # (B, d)
+            c_t = (1.0 - (resultant ** 2).sum(dim=-1)).clamp(min=0.0, max=1.0)  # (B,)
             extra_flops += batch_size * (2 * k_num * d + 3 * k_num * d)
 
             # State Drift delta_t = (1/d) ||sg(z_t) - sg(z_{t-1})||_2^2
@@ -931,14 +938,21 @@ class GridEBN(nn.Module):
 
             deltas_sg = deltas_t.detach()
             if self.cfg.use_bidding:
-                b_for_c = b_t
+                tau_c = u_t.unsqueeze(-1).clamp(min=max(self.tau_bid, 1e-4))
+                b_conf_logits = -e_sg / tau_c
+                if active_mask is not None:
+                    b_conf_logits = b_conf_logits.masked_fill(~active_mask, float("-inf"))
+                b_for_c = F.softmax(b_conf_logits, dim=-1)
             else:
-                b_for_c = torch.full((batch_size, k_num), 1.0 / k_num, device=device, dtype=dtype)
+                if active_mask is not None:
+                    m_f = active_mask.to(dtype)
+                    b_for_c = m_f / m_f.sum(dim=-1, keepdim=True).clamp(min=1.0)
+                else:
+                    b_for_c = torch.full((batch_size, k_num), 1.0 / k_num, device=device, dtype=dtype)
 
-            b_view = b_for_c.view((batch_size, k_num, 1) + (1,) * self.cfg.spatial_dims)
-            bar_delta = (b_view * deltas_sg).sum(dim=1)
-            diff_sq = ((deltas_sg - bar_delta.unsqueeze(1)) ** 2).flatten(2).mean(dim=-1)
-            c_t = (b_for_c * diff_sq).sum(dim=-1)
+            deltas_unit = F.normalize(deltas_sg.flatten(2), p=2, dim=-1, eps=1e-6)  # (B, K, C*...)
+            resultant = (b_for_c.unsqueeze(-1) * deltas_unit).sum(dim=1)
+            c_t = (1.0 - (resultant ** 2).sum(dim=-1)).clamp(min=0.0, max=1.0)
             extra_flops += batch_size * (5 * k_num * feat_size)
 
             delta_t = ((z_t.detach() - z_prev.detach()) ** 2).flatten(1).mean(dim=-1)

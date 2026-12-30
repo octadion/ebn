@@ -12,13 +12,14 @@
       "V2_multi_agent",
       "V0_Static_ResMLP",
       "MoE_TopK",
+      "Looped_MoE",
       "V1_Blind_Looped",
       "PonderNet",
       "RIMs",
       "KAN_BSpline"
     ],
     "device": "auto",
-    "output_dir": "results/gate1",
+    "output_dir": "C:\\jagr\\ebn-research\\results\\gate1",
     "resume": true,
     "tau_start": 0.8,
     "tau_end": 0.05,
@@ -35,6 +36,7 @@
     "max_steps_1a": 5,
     "max_steps_eval_1a": 11,
     "lambda_prior_1a": 0.33,
+    "exec_state_dropout_1a": 0.25,
     "vigilance_1a": 0.15,
     "maturity_scale_1a": 30.0,
     "batch_size_1a": 128,
@@ -333,6 +335,64 @@
       "active_specialists": {
         "mean": 4.666666666666667,
         "std": 0.9428090415820634
+      }
+    },
+    "Looped_MoE": {
+      "num_seeds": 3,
+      "params": 65875,
+      "param_diff_pct": 0.2709408344368845,
+      "flops_per_sample": 379689.0,
+      "latency_ms": {
+        "mean": 0.11060708347940817,
+        "std": 0.01468539474951542
+      },
+      "final_avg_mse": {
+        "mean": 0.19698253765818663,
+        "std": 0.14381365778555577
+      },
+      "diag_avg_mse": {
+        "mean": 0.00016705613391726124,
+        "std": 7.650160949074998e-05
+      },
+      "forgetting_mse": {
+        "mean": 0.24601935190533672,
+        "std": 0.17967239894609124
+      },
+      "final_avg_r2": {
+        "mean": -0.5759213932397239,
+        "std": 1.1276241258616344
+      },
+      "final_avg_r2_clipped": {
+        "mean": 0.4133333812268283,
+        "std": 0.15383824961721795
+      },
+      "bwt_r2": {
+        "mean": -1.9683089173763444,
+        "std": 1.4088371296559483
+      },
+      "bwt_r2_clipped": {
+        "mean": -0.7317404492931542,
+        "std": 0.1915985145203866
+      },
+      "usage_entropy": {
+        "mean": 0.43208345770835876,
+        "std": 0.14526202878332192
+      },
+      "nmi_hard": {
+        "mean": 0.15234515727535247,
+        "std": 0.11243915389781896
+      },
+      "nmi_soft": {
+        "mean": 0.1393394769999795,
+        "std": 0.08079493588212841
+      },
+      "purity_hard": {
+        "mean": 0.3053333333333333,
+        "std": 0.08655377262462655
+      },
+      "active_specialists": {
+        "mean": 3.0,
+        "std": 0.0
       }
     },
     "V1_Blind_Looped": {
