@@ -34,6 +34,10 @@ Every environment audit, sanity run, hyperparameter sweep, failure/collapse, fix
   - Suite 4 (Knockout / OOD / Conformal / TTA): `batch_size = 64` (TTA online batch size = `32` and wild micro-batch stress test `batch_size = 4` / `1`)
 - **Checkpointing:** Save per-seed checkpoints and raw JSON/CSV metrics after every seed so long runs are cleanly resumable.
 
+### Compute Strategy Update (User Directive — 2026-12-30)
+- **Local Machine (CPU-only PyTorch 2.13.0+cpu):** Used for repo development, unit tests (`test_math_and_grads.py`, `test_parity.py`), lightweight prototyping, and result analysis/plotting. No local CUDA PyTorch installation required.
+- **Google Colab (GPU / Heavy Runs):** All GPU-intensive or multi-seed benchmark runs (Gate 1 sweeps if heavy, Phase 5 full 5-seed benchmarks, frozen backbone feature extraction for Split-CIFAR-10 / CIFAR-10-C, and 2D Maze Conv-EBN) will be structured to run cleanly on **Google Colab** (with resumable checkpoints saved to Drive/local download and zero hardcoded local Windows paths).
+
 ---
 
 *(Future entries: Phase 2 mathematical audit results, Phase 4 Gate 1 diagnostics & hyperparameter sweeps, Phase 5 multi-seed benchmark logs.)*
