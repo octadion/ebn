@@ -8,9 +8,12 @@ Reproducible research repository for **Executive-Bidding Networks (EBN)** — a 
 - **Phase 1 (Literature Landscape & Novelty Verification):** Completed — **Checkpoint 1** (see [`docs/literature_audit.md`](docs/literature_audit.md)).
 - **Phase 2 (Mathematical & Theoretical Verification):** Completed (see [`docs/theory_proofs.md`](docs/theory_proofs.md) and [`tests/test_math_and_grads.py`](tests/test_math_and_grads.py) — 8/8 tests passing).
 - **Phase 3 (Implementation, Baselines & Parity Verification):** Completed (see [`src/ebn/`](src/ebn/), [`configs/default_suites.yaml`](configs/default_suites.yaml), and [`tests/test_parity.py`](tests/test_parity.py) — 3/3 suites passing within ±5% iso-parameter parity).
-- **Phase 4 (Gate 1 — Fast Falsification & Debugging):** Completed — **Checkpoint 2 PASSED (7/7 criteria)** (see [`docs/experiment_log.md`](docs/experiment_log.md), [`results/gate1/gate1_verdict.json`](results/gate1/gate1_verdict.json), and Colab GPU runner [`scripts/colab_ebn_runner.ipynb`](scripts/colab_ebn_runner.ipynb)).
-- **Phase 5 (Full 5-Seed ICLR-Grade Benchmarks & Artifact Generation):** Ready after Checkpoint 2 sign-off (Suites 1B, 2B, 3, 4A/4B + Colab GPU execution).
-- **Phase 6 (Adversarial Reviewer Audit & LaTeX Paper Drafting):** Pending (strictly gated on Phases 0–5).
+- **Phase 4 (Gate 1 — Fast Falsification & Debugging):** Completed — **Checkpoint 2 PASSED (7/7 criteria)** (see [`docs/experiment_log.md`](docs/experiment_log.md), [`results/gate1/gate1_verdict.json`](results/gate1/gate1_verdict.json)).
+- **Phase 5 (Full 5-Seed TMLR Benchmarks & Artifact Generation):** Codebase, offline diagnostics, statistical test engine, and plotting/table pipeline verified & ready for turnkey **Google Colab GPU** execution via [`scripts/colab_ebn_runner.ipynb`](scripts/colab_ebn_runner.ipynb) and [`scripts/run_full_benchmarks.py`](scripts/run_full_benchmarks.py).
+  - **Pillar 1:** Suite 1A Modular Operator Composition + honest Scope-Boundary Analysis (Suite 3 Multi-Law 2D Physics).
+  - **Pillar 2:** Replay-Free, Task-Boundary-Free Continual Learning (Suite 2A 1D vs KAN; Suite 2B Split-MNIST & Split-CIFAR-10 ResNet-18 vs Online EWC, LwF, Top-k MoE, Looped MoE, PonderNet, RIMs).
+  - **Pillar 3:** Metacognitive Reliability on Authentic CIFAR-10-C Corruptions (Suite 4A Specialist Knockout, 4B-1 OOD AUROC, 4B-2 Split Conformal, 4B-3 Wild Anti-Collapse TTA vs TENT & EATA).
+- **Phase 6 (Adversarial Reviewer Audit & TMLR LaTeX Manuscript):** Strictly gated on completed 5-seed Phase 5 artifacts.
 
 ## Repository Layout
 
@@ -19,36 +22,37 @@ ebn-research/
 ├── README.md
 ├── pyproject.toml
 ├── requirements.txt
-├── configs/               # YAML configs for suites, baselines, and ablations
+├── configs/
+│   └── default_suites.yaml       # Canonical iso-parameter (±5%) TMLR suite configs
 ├── docs/
-│   ├── literature_audit.md
-│   ├── theory_proofs.md          # Populated in Phase 2
-│   ├── experiment_log.md
+│   ├── literature_audit.md       # Verified related work & novelty audit
+│   ├── theory_proofs.md          # Formal proofs of Propositions 1–4 + assumption audits
+│   ├── experiment_log.md         # Transparent chronological log (incl. failures & negative results)
 │   └── reviewer_attack_report.md # Populated in Phase 6
 ├── src/ebn/
-│   ├── ops.py             # Differentiable sparsemax, truncated geometric prior
-│   ├── model.py           # LocalSpecialist, UnifyingExecutive, EBN (V2–V5)
-│   ├── baselines.py       # V0 ResMLP/Transformer, Top-k MoE, V1 Blind Looped, PonderNet, RIMs
-│   ├── losses.py          # Expected task loss, PonderNet KL, Amortized-EM energy, load balancing
-│   └── utils.py           # Deterministic seeding, exact FLOPs/param counter, latency profiler
+│   ├── ops.py                    # Differentiable Sparsemax, truncated geometric prior
+│   ├── model.py                  # LocalSpecialist, UnifyingExecutive, EBN (V2–V5)
+│   ├── baselines.py              # V0 ResMLP/Transformer, Top-k MoE, Looped MoE, V1, PonderNet, RIMs, KAN
+│   ├── losses.py                 # Expected task loss, PonderNet KL, Amortized-EM energy, load balancing
+│   └── utils.py                  # Deterministic seeding, exact FLOPs/param counter, latency profiler
 ├── src/tasks/
-│   ├── modular_comp.py    # Suite 1A: Length-agnostic modular operator composition
-│   ├── algorithmic.py     # Suite 1B: Prefix Sum & 2D Maze easy-to-hard extrapolation
-│   ├── continual_1d.py    # Suite 2A: 1D sequential multi-peak continual regression
-│   ├── continual_cls.py   # Suite 2B: Split-MNIST & cached-feature Split-CIFAR-10
-│   ├── physics_2d.py      # Suite 3: Multi-law 2D particle physics world model
-│   └── robustness_tta.py  # Suite 4: Knockout, OOD AUROC, Split Conformal, Anti-Collapse TTA
+│   ├── modular_comp.py           # Suite 1A: Length-agnostic modular operator composition
+│   ├── continual_1d.py           # Suite 2A: 1D sequential multi-peak continual regression
+│   ├── continual_cls.py          # Suite 2B: Digits, Split-MNIST, Split-CIFAR-10 + CIFAR-10-C + EWC/LwF
+│   ├── physics_2d.py             # Suite 3: Multi-law 2D particle physics (scope-boundary analysis)
+│   └── robustness_tta.py         # Suite 4: Knockout, OOD AUROC, Split Conformal, Wild Anti-Collapse TTA
 ├── tests/
-│   ├── test_math_and_grads.py
-│   └── test_parity.py
+│   ├── test_math_and_grads.py    # 8/8 exact gradient barrier & mathematical invariant tests
+│   └── test_parity.py            # 3/3 ±5% iso-parameter, analytical FLOPs & extrapolation tests
 ├── scripts/
-│   ├── run_gate1_sanity.py
-│   ├── run_full_benchmarks.py
-│   └── generate_plots_and_tables.py
-├── results/               # Raw JSON/CSV metrics, checkpoints, cached features
-└── paper/                 # LaTeX manuscript (ONLY populated in Phase 6)
-    ├── figures/
-    └── tables/
+│   ├── run_gate1_sanity.py       # Suites 1A & 2A runner
+│   ├── run_phase5_vision.py      # Suites 2B & 4 runner (digits / split_mnist / split_cifar10)
+│   ├── run_suite3_physics.py     # Suite 3 physics runner
+│   ├── run_full_benchmarks.py    # Master 5-seed orchestrator + paired statistical test engine
+│   ├── generate_plots_and_tables.py # Publication-quality vector PDFs & LaTeX booktabs tables
+│   └── colab_ebn_runner.ipynb    # Turnkey 1-click Google Colab GPU notebook
+├── results/                      # Raw JSON metrics & compact fp16 caches
+└── paper/                        # TMLR LaTeX manuscript (ONLY populated in Phase 6)
 ```
 
 ## Scientific Integrity Standards

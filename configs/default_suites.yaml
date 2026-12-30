@@ -107,13 +107,19 @@ suites:
     output_dim: 10
     d_model: 64
     num_specialists: 6
-    bottleneck_dim: 8
-    max_steps_train: 5
+    bottleneck_dim: 4
+    max_steps_train: 4
     num_tasks: 5
+    tau_bid: 0.05
+    alpha_arb: 0.15
+    vigilance_energy: 0.25
+    maturity_scale: 50.0
     lambda_prior: 0.35
     batch_size: 128
-    lr: 1.0e-3
+    lr: 2.0e-3
     epochs_per_task: 10
+    ewc_lambda: 500.0
+    lwf_lambda: 1.5
     beta_balance_sequential: 0.0
 
   suite_2b_split_cifar10:
@@ -122,30 +128,37 @@ suites:
     output_dim: 10
     d_model: 64
     num_specialists: 6
-    bottleneck_dim: 8
-    max_steps_train: 5
+    bottleneck_dim: 4
+    max_steps_train: 4
     num_tasks: 5
+    tau_bid: 0.05
+    alpha_arb: 0.15
+    vigilance_energy: 0.25
+    maturity_scale: 50.0
     lambda_prior: 0.35
     batch_size: 128
-    lr: 1.0e-3
+    lr: 2.0e-3
     epochs_per_task: 15
+    ewc_lambda: 500.0
+    lwf_lambda: 1.5
     beta_balance_sequential: 0.0
     backbone: resnet18
 
   suite_3_physics_2d:
     task_type: mse
-    input_dim: 16
-    output_dim: 16
+    input_dim: 8
+    output_dim: 4
     d_model: 64
     num_specialists: 6
-    bottleneck_dim: 8
+    bottleneck_dim: 4
     max_steps_train: 6
-    num_particles: 4
+    num_laws: 4
     rollout_steps: [10, 20, 30]
     lambda_prior: 0.25
-    batch_size: 64
-    lr: 1.0e-3
-    epochs: 50
+    batch_size: 128
+    lr: 2.0e-3
+    epochs: 40
+    role: scope_boundary_analysis
 
   suite_4_robustness_tta:
     task_type: ce
@@ -153,10 +166,17 @@ suites:
     output_dim: 10
     d_model: 64
     num_specialists: 6
-    bottleneck_dim: 8
+    bottleneck_dim: 4
     max_steps_train: 5
+    tau_bid_start: 0.8
+    tau_bid_end: 0.05
+    vigilance_energy: 0.15
     lambda_prior: 0.35
+    batch_size: 128
+    lr: 2.0e-3
+    epochs: 30
     conformal_alpha: 0.10
     tta_batch_sizes: [32, 4, 1]
-    tta_lr: 1.0e-3
+    tta_lr: 1.0e-2
+    tta_max_per_segment: 150
     knockout_counts: [1, 2]
