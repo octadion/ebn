@@ -409,13 +409,14 @@ def aggregate_suite_4(folder: Path) -> Optional[Dict[str, Any]]:
             [r["ood"]["avg_auroc"]["softmax_entropy"] for r in v5_runs],
             higher_is_better=True,
         )
-        # Cross-model knockout paired tests (V5 vs MoE_TopK & Looped_MoE)
-        for comp in ("MoE_TopK", "Looped_MoE", "V4_no_film", "V5_no_conflict"):
+        # Cross-model knockout & wild TTA paired tests (V5 vs all key competitors & ablations)
+        for comp in ("MoE_TopK", "OpenLoop_AE_MoE", "Looped_MoE", "TRM_Recursive", "V4_no_film", "V5_no_conflict"):
             if comp in grouped:
-                a_ko2, b_ko2 = _paired_extract(
-                    grouped, "V5_EBN_Full", comp, lambda r: r["knockout"].get("ko2_worst_drop", float("nan"))
-                )
-                paired_tests[f"ko2_drop_V5_vs_{comp}"] = paired_significance(a_ko2, b_ko2, higher_is_better=False)
+                if comp != "TRM_Recursive":
+                    a_ko2, b_ko2 = _paired_extract(
+                        grouped, "V5_EBN_Full", comp, lambda r: r["knockout"].get("ko2_worst_drop", float("nan"))
+                    )
+                    paired_tests[f"ko2_drop_V5_vs_{comp}"] = paired_significance(a_ko2, b_ko2, higher_is_better=False)
                 a_tta, b_tta = _paired_extract(
                     grouped,
                     "V5_EBN_Full",
@@ -424,7 +425,14 @@ def aggregate_suite_4(folder: Path) -> Optional[Dict[str, Any]]:
                         "ebn_u_gate", r["tta"]["by_batch_size"]["1"]["eata_entropy_gate"]
                     )["online_acc"],
                 )
-                paired_tests[f"tta_bs1_V5u_vs_{comp}_eata"] = paired_significance(a_tta, b_tta, higher_is_better=True)
+                paired_tests[f"tta_bs1_V5u_vs_{comp}_best"] = paired_significance(a_tta, b_tta, higher_is_better=True)
+                a_eata, b_eata = _paired_extract(
+                    grouped,
+                    "V5_EBN_Full",
+                    comp,
+                    lambda r: r["tta"]["by_batch_size"]["1"]["eata_entropy_gate"]["online_acc"],
+                )
+                paired_tests[f"tta_bs1_V5u_vs_{comp}_eata"] = paired_significance(a_tta, b_eata, higher_is_better=True)
 
     return {"models": models_out, "paired_tests": paired_tests}
 

@@ -1,0 +1,30 @@
+{
+  "suite": "suite_3_physics_2d",
+  "model": "V0_Static_ResMLP",
+  "seed": 2,
+  "device": "cuda",
+  "params": 120164,
+  "param_diff_pct": 1.1141,
+  "flops_per_sample": 240116.0,
+  "latency_ms_per_sample": 0.059974159330522525,
+  "best_val_mse": 0.05244631367070334,
+  "train_wall_time_s": 10.94,
+  "eval_single": {
+    "mse": 0.0590272901739393,
+    "expected_steps": 1.0
+  },
+  "eval_2law": {
+    "mse": 0.8849575614929199,
+    "expected_steps": 1.0
+  },
+  "eval_3law": {
+    "mse": 0.9453976202011108,
+    "expected_steps": 1.0
+  },
+  "rollouts": {
+    "rollout_mse_10": 0.08352530198171734,
+    "rollout_mse_20": 0.17283532046712935,
+    "rollout_mse_30": 0.24230948503439625
+  },
+  "specialization": null
+}

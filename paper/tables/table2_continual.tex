@@ -1,0 +1,30 @@
+\begin{table}[t]
+\centering
+\caption{Replay-Free Continual Learning across Suite 2A (1D Multi-Peak) and Suite 2B (Split-MNIST \& Split-CIFAR-10 ResNet-18). EBN uses zero task boundaries and zero replay; Online EWC and LwF receive oracle task boundaries.}
+\label{tab:continual}
+\small
+\begin{tabular}{l c c | c c | c c}
+\toprule
+ & \multicolumn{2}{c|}{Suite 2A (1D)} & \multicolumn{2}{c|}{Split-MNIST} & \multicolumn{2}{c}{Split-CIFAR-10} \\
+Model & Final MSE $\downarrow$ & NMI $\uparrow$ & TIL Acc $\uparrow$ & CIL Acc $\uparrow$ & TIL Acc $\uparrow$ & CIL Acc $\uparrow$ \\
+\midrule
+Static ResMLP & 0.2239 $\pm$ 0.0376 & -- & 93.21\% $\pm$ 1.75 & 37.20\% $\pm$ 2.37 & 88.51\% $\pm$ 2.28 & 41.65\% $\pm$ 0.61 \\
+Online EWC & -- & -- & 98.87\% $\pm$ 0.37 & 54.42\% $\pm$ 4.54 & 95.63\% $\pm$ 0.28 & 54.44\% $\pm$ 2.21 \\
+LwF (Oracle) & -- & -- & 99.37\% $\pm$ 0.06 & 54.18\% $\pm$ 1.82 & 96.97\% $\pm$ 0.13 & 59.13\% $\pm$ 1.81 \\
+Top-$k$ MoE & 0.1268 $\pm$ 0.0756 & 0.273 $\pm$ 0.186 & 91.51\% $\pm$ 1.52 & 33.27\% $\pm$ 1.40 & 87.29\% $\pm$ 3.14 & 41.71\% $\pm$ 1.07 \\
+Open-Loop AE-MoE & 0.0994 $\pm$ 0.0339 & 0.593 $\pm$ 0.057 & 82.26\% $\pm$ 7.96 & 29.78\% $\pm$ 0.99 & 87.42\% $\pm$ 2.25 & 36.07\% $\pm$ 4.06 \\
+Looped MoE & 0.1642 $\pm$ 0.0371 & 0.025 $\pm$ 0.050 & 76.55\% $\pm$ 3.11 & 23.13\% $\pm$ 2.56 & 84.17\% $\pm$ 4.62 & 28.49\% $\pm$ 3.02 \\
+TRM Recursive & 0.1843 $\pm$ 0.0549 & -- & 91.74\% $\pm$ 3.37 & 33.61\% $\pm$ 2.65 & 92.49\% $\pm$ 0.92 & 40.70\% $\pm$ 4.08 \\
+Blind Looped & 0.3325 $\pm$ 0.1951 & -- & 65.40\% $\pm$ 8.37 & 17.59\% $\pm$ 4.85 & 71.89\% $\pm$ 5.33 & 22.64\% $\pm$ 4.64 \\
+PonderNet & 0.2746 $\pm$ 0.1488 & -- & 79.73\% $\pm$ 4.55 & 22.65\% $\pm$ 1.21 & 81.79\% $\pm$ 3.12 & 30.07\% $\pm$ 1.59 \\
+RIMs & 0.2908 $\pm$ 0.1579 & 0.286 $\pm$ 0.102 & 77.80\% $\pm$ 4.57 & 20.95\% $\pm$ 2.77 & 77.62\% $\pm$ 4.56 & 29.27\% $\pm$ 2.50 \\
+B-Spline KAN & 0.1981 $\pm$ 0.0592 & -- & -- & -- & -- & -- \\
+EBN (Bid only) & 0.1124 $\pm$ 0.0571 & 0.659 $\pm$ 0.051 & 91.13\% $\pm$ 4.28 & 28.50\% $\pm$ 4.10 & 90.52\% $\pm$ 2.22 & 39.16\% $\pm$ 1.32 \\
+EBN (Exec only) & 0.3865 $\pm$ 0.3025 & 0.142 $\pm$ 0.078 & 87.20\% $\pm$ 3.52 & 33.80\% $\pm$ 3.92 & 90.96\% $\pm$ 0.70 & 43.10\% $\pm$ 4.36 \\
+EBN (no FiLM) & 0.4183 $\pm$ 0.2553 & 0.640 $\pm$ 0.048 & 91.55\% $\pm$ 3.92 & 35.72\% $\pm$ 3.56 & 90.56\% $\pm$ 0.46 & 43.78\% $\pm$ 2.37 \\
+EBN (no $C_t$) & 0.1861 $\pm$ 0.0519 & 0.715 $\pm$ 0.081 & 89.36\% $\pm$ 2.43 & 35.79\% $\pm$ 2.52 & 91.96\% $\pm$ 0.90 & 45.24\% $\pm$ 2.05 \\
+\midrule
+\textbf{EBN (V5 Full)} & 0.2719 $\pm$ 0.2230 & 0.701 $\pm$ 0.065 & 93.18\% $\pm$ 4.73 & 36.18\% $\pm$ 3.31 & 88.86\% $\pm$ 2.87 & 39.53\% $\pm$ 4.22 \\
+\bottomrule
+\end{tabular}
+\end{table}

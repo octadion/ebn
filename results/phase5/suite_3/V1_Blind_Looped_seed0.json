@@ -1,0 +1,30 @@
+{
+  "suite": "suite_3_physics_2d",
+  "model": "V1_Blind_Looped",
+  "seed": 0,
+  "device": "cuda",
+  "params": 118740,
+  "param_diff_pct": -0.0841,
+  "flops_per_sample": 1364856.0,
+  "latency_ms_per_sample": 0.0776058343603836,
+  "best_val_mse": 0.09008569172450474,
+  "train_wall_time_s": 22.35,
+  "eval_single": {
+    "mse": 0.08535863961492265,
+    "expected_steps": 6.0
+  },
+  "eval_2law": {
+    "mse": 1.0343729639053345,
+    "expected_steps": 6.0
+  },
+  "eval_3law": {
+    "mse": 1.0803049039840698,
+    "expected_steps": 6.0
+  },
+  "rollouts": {
+    "rollout_mse_10": 0.1064406271558255,
+    "rollout_mse_20": 0.2320211646845564,
+    "rollout_mse_30": 0.3412895270778487
+  },
+  "specialization": null
+}

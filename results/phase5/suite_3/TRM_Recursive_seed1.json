@@ -1,0 +1,30 @@
+{
+  "suite": "suite_3_physics_2d",
+  "model": "TRM_Recursive",
+  "seed": 1,
+  "device": "cuda",
+  "params": 118962,
+  "param_diff_pct": 0.1027,
+  "flops_per_sample": 4044612.0,
+  "latency_ms_per_sample": 0.23131309062591754,
+  "best_val_mse": 0.08825908865247455,
+  "train_wall_time_s": 52.0,
+  "eval_single": {
+    "mse": 0.09359510830470494,
+    "expected_steps": 6.0
+  },
+  "eval_2law": {
+    "mse": 0.9637816286087036,
+    "expected_steps": 6.0
+  },
+  "eval_3law": {
+    "mse": 1.0868295097351075,
+    "expected_steps": 6.0
+  },
+  "rollouts": {
+    "rollout_mse_10": 0.10935536930337549,
+    "rollout_mse_20": 0.23003524546511472,
+    "rollout_mse_30": 0.3391899417154491
+  },
+  "specialization": null
+}

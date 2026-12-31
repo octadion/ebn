@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\caption{Suite 4 Metacognitive Reliability (Single Trained Model, Zero Extra Parameters): Worst-Case Specialist Knockout (KO-2 Drop), OOD Detection AUROC, and Wild Online TTA Accuracy at $\text{bs}{=}1$.}
+\label{tab:reliability}
+\small
+\begin{tabular}{l c c c c c c}
+\toprule
+Model & Clean $\uparrow$ & KO-2 Drop $\downarrow$ & OOD AUROC $\uparrow$ & TTA(1) TENT $\uparrow$ & TTA(1) EATA $\uparrow$ & TTA(1) EBN $u$-Gate $\uparrow$ \\
+\midrule
+Static ResMLP & 86.96\% $\pm$ 0.23 & -- & 0.838 $\pm$ 0.009 & 42.4\% $\pm$ 1.6 & 42.7\% $\pm$ 0.9 & -- \\
+Top-$k$ MoE & 86.92\% $\pm$ 0.19 & 1.26\% $\pm$ 0.34 & 0.812 $\pm$ 0.027 & 36.0\% $\pm$ 4.6 & 33.1\% $\pm$ 7.7 & -- \\
+Open-Loop AE-MoE & 86.35\% $\pm$ 0.27 & 0.27\% $\pm$ 0.26 & 0.808 $\pm$ 0.024 & 35.4\% $\pm$ 4.8 & 32.3\% $\pm$ 7.7 & 36.8\% $\pm$ 3.5 \\
+Looped MoE & 86.38\% $\pm$ 0.21 & 0.31\% $\pm$ 0.08 & 0.783 $\pm$ 0.023 & 19.4\% $\pm$ 4.5 & 18.5\% $\pm$ 3.7 & -- \\
+TRM Recursive & 86.23\% $\pm$ 0.10 & -- & 0.804 $\pm$ 0.014 & 16.4\% $\pm$ 8.2 & 16.4\% $\pm$ 8.2 & -- \\
+EBN (Bid only) & 86.03\% $\pm$ 0.18 & 1.09\% $\pm$ 1.53 & 0.825 $\pm$ 0.031 & 22.4\% $\pm$ 6.4 & 24.3\% $\pm$ 6.4 & 39.0\% $\pm$ 3.4 \\
+EBN (no FiLM) & 86.03\% $\pm$ 0.24 & 0.61\% $\pm$ 0.30 & 0.820 $\pm$ 0.015 & 25.5\% $\pm$ 9.1 & 19.2\% $\pm$ 8.2 & 33.7\% $\pm$ 6.3 \\
+EBN (no $C_t$) & 86.08\% $\pm$ 0.31 & 0.34\% $\pm$ 0.11 & 0.824 $\pm$ 0.022 & 32.4\% $\pm$ 6.7 & 32.3\% $\pm$ 7.3 & 33.0\% $\pm$ 11.5 \\
+\midrule
+\textbf{EBN (V5 Full)} & 86.10\% $\pm$ 0.27 & 0.25\% $\pm$ 0.11 & 0.826 $\pm$ 0.031 & 30.0\% $\pm$ 4.7 & 35.9\% $\pm$ 1.7 & 38.6\% $\pm$ 2.2 \\
+\bottomrule
+\end{tabular}
+\end{table}

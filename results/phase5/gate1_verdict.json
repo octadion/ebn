@@ -1,0 +1,24 @@
+{
+  "gate1_passed": false,
+  "checks": {
+    "2a_usage_entropy_in_range": {
+      "pass": true,
+      "value": 0.9108323216438293,
+      "target": "[0.55, 0.98]"
+    },
+    "2a_unsupervised_region_specialization": {
+      "pass": true,
+      "value_nmi_hard": 0.7007677859048349,
+      "value_purity_hard": 0.791
+    },
+    "2a_ebn_lower_forgetting_than_mlp_and_v1": {
+      "pass": false,
+      "v5_bwt_r2": -2.662995838558558,
+      "v0_bwt_r2": -2.189785750979719,
+      "v1_bwt_r2": -3.2622435309984623,
+      "v5_final_mse": 0.27186600438493774,
+      "v0_final_mse": 0.2239234857834526,
+      "v1_final_mse": 0.3325150845054304
+    }
+  }
+}

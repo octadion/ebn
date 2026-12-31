@@ -1,0 +1,24 @@
+\begin{table}[t]
+\centering
+\caption{Split Conformal Prediction (target $1{-}\alpha{=}0.90$, clean ID vs.\ CIFAR-10-C \texttt{contrast\_fog\_sev2} shift) and Wall-Clock Efficiency (T4 GPU ms/sample \& analytical MFLOPs) on Suite 4 (5 seeds).}
+\label{tab:conformal_efficiency}
+\small
+\begin{tabular}{l c c c c | r r}
+\toprule
+Model & Method & Clean Cov & Set Size $\downarrow$ & Shift Cov $\uparrow$ & MFLOPs & Latency (ms) \\
+\midrule
+Static ResMLP & LAC & 0.896 $\pm$ 0.003 & 1.08 $\pm$ 0.01 & 0.811 $\pm$ 0.004 & 0.29 & 0.034 \\
+Top-$k$ MoE & LAC & 0.894 $\pm$ 0.005 & 1.07 $\pm$ 0.01 & 0.804 $\pm$ 0.004 & 0.29 & 0.095 \\
+Open-Loop AE-MoE & LAC & 0.895 $\pm$ 0.003 & 1.10 $\pm$ 0.01 & 0.804 $\pm$ 0.004 & 0.29 & 0.147 \\
+Looped MoE & LAC & 0.896 $\pm$ 0.004 & 1.11 $\pm$ 0.01 & 0.810 $\pm$ 0.005 & 1.15 & 0.222 \\
+TRM Recursive & LAC & 0.894 $\pm$ 0.002 & 1.10 $\pm$ 0.01 & 0.806 $\pm$ 0.002 & 3.30 & 0.203 \\
+EBN (Bid only) & LAC & 0.893 $\pm$ 0.004 & 1.10 $\pm$ 0.01 & 0.810 $\pm$ 0.007 & 0.73 & 0.754 \\
+EBN (no FiLM) & LAC & 0.893 $\pm$ 0.003 & 1.11 $\pm$ 0.01 & 0.809 $\pm$ 0.007 & 0.51 & 0.816 \\
+EBN (no $C_t$) & LAC & 0.896 $\pm$ 0.003 & 1.11 $\pm$ 0.01 & 0.807 $\pm$ 0.002 & 0.52 & 0.971 \\
+\midrule
+\textbf{EBN (V5 Full)} & LAC & 0.895 $\pm$ 0.003 & 1.11 $\pm$ 0.01 & 0.807 $\pm$ 0.008 & 0.52 & 0.867 \\
+\textbf{EBN (V5 Full)} & APS & 0.929 $\pm$ 0.036 & 4.82 $\pm$ 2.40 & 0.942 $\pm$ 0.028 & 0.52 & 0.867 \\
+\textbf{EBN (V5 Full)} & \textbf{EBN Prop.~4} & 0.895 $\pm$ 0.005 & 1.43 $\pm$ 0.07 & 0.822 $\pm$ 0.006 & 0.52 & 0.867 \\
+\bottomrule
+\end{tabular}
+\end{table}

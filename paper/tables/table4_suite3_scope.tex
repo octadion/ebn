@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{Scope-Boundary Analysis (Suite 3: Multi-Law 2D Particle Physics). Sharp Sparsemax partitions regimes cleanly but does not perform zero-shot additive force superposition; however, EBN's internal metacognitive signals ($u_{T^*}, C_{T^*}$) sharply flag the unseen multi-law shift.}
+\label{tab:suite3_scope}
+\small
+\begin{tabular}{l c c c c c}
+\toprule
+Model & 1-Law ID $\downarrow$ & 2-Law OOD $\downarrow$ & 3-Law OOD $\downarrow$ & Roll-30 $\downarrow$ & MFLOPs \\
+\midrule
+Static ResMLP & 0.0563 $\pm$ 0.0042 & 0.8641 $\pm$ 0.0244 & 0.9096 $\pm$ 0.0260 & 0.2578 $\pm$ 0.0125 & 0.24 \\
+PonderNet & 0.0804 $\pm$ 0.0065 & 0.9735 $\pm$ 0.0351 & 1.0262 $\pm$ 0.0300 & 0.2980 $\pm$ 0.0213 & 1.37 \\
+Top-$k$ MoE & 0.0932 $\pm$ 0.0018 & 1.0280 $\pm$ 0.0145 & 1.0850 $\pm$ 0.0103 & 0.4027 $\pm$ 0.0203 & 0.24 \\
+Looped MoE & 0.0845 $\pm$ 0.0041 & 1.0201 $\pm$ 0.0063 & 1.0997 $\pm$ 0.0154 & 0.3895 $\pm$ 0.0070 & 1.36 \\
+Blind Looped & 0.0870 $\pm$ 0.0012 & 1.0154 $\pm$ 0.0134 & 1.1127 $\pm$ 0.0231 & 0.3157 $\pm$ 0.0192 & 1.36 \\
+RIMs & 0.0880 $\pm$ 0.0041 & 0.9820 $\pm$ 0.0171 & 1.0836 $\pm$ 0.0329 & 0.3686 $\pm$ 0.0369 & 2.27 \\
+EBN (no FiLM) & 0.0803 $\pm$ 0.0040 & 1.0824 $\pm$ 0.0353 & 1.1344 $\pm$ 0.0385 & 0.4462 $\pm$ 0.0264 & 1.23 \\
+\textbf{EBN (V5 Full)} & 0.0829 $\pm$ 0.0056 & 1.0566 $\pm$ 0.0269 & 1.1146 $\pm$ 0.0273 & 0.3853 $\pm$ 0.0257 & 1.32 \\
+\bottomrule
+\end{tabular}
+\end{table}

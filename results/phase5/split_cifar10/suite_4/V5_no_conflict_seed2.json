@@ -1,0 +1,259 @@
+{
+  "suite": "suite_4_split_cifar10_resnet18",
+  "model": "V5_no_conflict",
+  "seed": 2,
+  "device": "cuda",
+  "params": 146034,
+  "param_diff_pct": 0.0,
+  "flops_per_sample": 516846.0,
+  "latency_ms_per_sample": 0.8465365875053976,
+  "best_val_acc": 0.8621333241462708,
+  "train_wall_time_s": 535.22,
+  "knockout": {
+    "clean_acc": 0.8552,
+    "clean_expected_steps": 2.5203607082366943,
+    "ko1_worst_acc": 0.8554,
+    "ko1_worst_drop": -0.000200000000000089,
+    "ko1_worst_steps": 2.5205237865448,
+    "ko1_worst_u_ratio": 1.1130398511886597,
+    "ko1_worst_c_ratio": 0.9693520665168762,
+    "ko1_avg_acc": 0.8547166666666666,
+    "ko1_avg_drop": 0.0004833333333333911,
+    "ko1_avg_steps": 2.5203986962636313,
+    "ko2_worst_acc": 0.8517,
+    "ko2_worst_drop": 0.0034999999999999476,
+    "ko2_worst_steps": 2.5214502811431885,
+    "ko2_worst_u_ratio": 1.2575464248657227,
+    "ko2_worst_c_ratio": 0.825491189956665,
+    "ko2_avg_acc": 0.85346,
+    "ko2_avg_drop": 0.0017399999999999638,
+    "ko2_avg_steps": 2.5204338391621905
+  },
+  "ood": {
+    "gamma_clean_calibrated": 0.9603134741991883,
+    "avg_auroc": {
+      "softmax_entropy": 0.7989036890000001,
+      "one_minus_msp": 0.7961892515,
+      "free_energy": 0.8617834485,
+      "ebn_u": 0.8350940395,
+      "ebn_c": 0.7938682195,
+      "ebn_S": 0.8273106375000001
+    },
+    "per_shift_auroc": {
+      "gaussian_noise_sev3": {
+        "softmax_entropy": 0.8325113,
+        "one_minus_msp": 0.8312226199999999,
+        "free_energy": 0.89199908,
+        "ebn_u": 0.851228765,
+        "ebn_c": 0.8622679700000001,
+        "ebn_S": 0.8687944200000001
+      },
+      "gaussian_noise_sev5": {
+        "softmax_entropy": 0.9107164100000001,
+        "one_minus_msp": 0.9076065600000001,
+        "free_energy": 0.9512265,
+        "ebn_u": 0.9322573649999999,
+        "ebn_c": 0.873441935,
+        "ebn_S": 0.919180175
+      },
+      "impulse_noise_sev3": {
+        "softmax_entropy": 0.8303829499999998,
+        "one_minus_msp": 0.8269197100000001,
+        "free_energy": 0.90501433,
+        "ebn_u": 0.83903192,
+        "ebn_c": 0.7739744499999999,
+        "ebn_S": 0.8195100299999999
+      },
+      "impulse_noise_sev5": {
+        "softmax_entropy": 0.85209851,
+        "one_minus_msp": 0.8485015599999999,
+        "free_energy": 0.9183286150000002,
+        "ebn_u": 0.9266233249999999,
+        "ebn_c": 0.8812027549999999,
+        "ebn_S": 0.9172422899999999
+      },
+      "gaussian_blur_sev3": {
+        "softmax_entropy": 0.7864651699999999,
+        "one_minus_msp": 0.7840669399999999,
+        "free_energy": 0.8665941749999999,
+        "ebn_u": 0.818731735,
+        "ebn_c": 0.792048275,
+        "ebn_S": 0.818082175
+      },
+      "gaussian_blur_sev5": {
+        "softmax_entropy": 0.78986049,
+        "one_minus_msp": 0.787214295,
+        "free_energy": 0.89044563,
+        "ebn_u": 0.8226582050000001,
+        "ebn_c": 0.815626445,
+        "ebn_S": 0.8314910150000001
+      },
+      "contrast_fog_sev3": {
+        "softmax_entropy": 0.69131326,
+        "one_minus_msp": 0.68988225,
+        "free_energy": 0.741360195,
+        "ebn_u": 0.71008405,
+        "ebn_c": 0.66057721,
+        "ebn_S": 0.694995255
+      },
+      "contrast_fog_sev5": {
+        "softmax_entropy": 0.82524879,
+        "one_minus_msp": 0.8195031349999998,
+        "free_energy": 0.9142256299999999,
+        "ebn_u": 0.8548400000000002,
+        "ebn_c": 0.8686087199999999,
+        "ebn_S": 0.877223375
+      },
+      "patch_occlusion_sev3": {
+        "softmax_entropy": 0.6866520600000001,
+        "one_minus_msp": 0.6855126950000001,
+        "free_energy": 0.701262775,
+        "ebn_u": 0.73038848,
+        "ebn_c": 0.636910315,
+        "ebn_S": 0.69030574
+      },
+      "patch_occlusion_sev5": {
+        "softmax_entropy": 0.78378795,
+        "one_minus_msp": 0.78146275,
+        "free_energy": 0.837377555,
+        "ebn_u": 0.86509655,
+        "ebn_c": 0.77402412,
+        "ebn_S": 0.8362819
+      }
+    }
+  },
+  "conformal": {
+    "target_coverage": 0.9,
+    "methods": {
+      "lac_softmax": {
+        "coverage": 0.8967,
+        "avg_set_size": 1.1276,
+        "hard_slice_coverage": 0.7695,
+        "hard_slice_set_size": 1.638,
+        "quantile": 0.9693235754966736,
+        "shift_coverage": 0.8095,
+        "shift_avg_set_size": 1.2151
+      },
+      "aps_softmax": {
+        "coverage": 0.9206,
+        "avg_set_size": 3.6424,
+        "hard_slice_coverage": 0.9865,
+        "hard_slice_set_size": 6.1705,
+        "quantile": 0.9999998807907104,
+        "shift_coverage": 0.9345,
+        "shift_avg_set_size": 4.4292
+      },
+      "ebn_prop4_scaled": {
+        "coverage": 0.8965,
+        "avg_set_size": 1.4828,
+        "hard_slice_coverage": 0.756,
+        "hard_slice_set_size": 3.036,
+        "quantile": 0.5606359839439392,
+        "shift_coverage": 0.8169,
+        "shift_avg_set_size": 1.8189
+      }
+    }
+  },
+  "tta": {
+    "tau_u_val90": 0.4552288353443146,
+    "tau_c_val90": 0.6181052923202515,
+    "by_batch_size": {
+      "32": {
+        "source_frozen": {
+          "online_acc": 0.41333333333333333,
+          "pred_class_entropy": 0.8601958938866542,
+          "max_class_frac": 0.33111111111111113,
+          "adapt_frac": 0.0
+        },
+        "tent_ungated": {
+          "online_acc": 0.39555555555555555,
+          "pred_class_entropy": 0.6685107969652949,
+          "max_class_frac": 0.5966666666666667,
+          "adapt_frac": 1.0
+        },
+        "eata_entropy_gate": {
+          "online_acc": 0.39222222222222225,
+          "pred_class_entropy": 0.6637275402517359,
+          "max_class_frac": 0.6011111111111112,
+          "adapt_frac": 0.9877777777777778
+        },
+        "ebn_u_gate": {
+          "online_acc": 0.41888888888888887,
+          "pred_class_entropy": 0.8162483250885332,
+          "max_class_frac": 0.4177777777777778,
+          "adapt_frac": 0.6988888888888889
+        },
+        "ebn_uc_gate": {
+          "online_acc": 0.41444444444444445,
+          "pred_class_entropy": 0.8087334095898124,
+          "max_class_frac": 0.4266666666666667,
+          "adapt_frac": 0.61
+        }
+      },
+      "4": {
+        "source_frozen": {
+          "online_acc": 0.41333333333333333,
+          "pred_class_entropy": 0.8601958938866542,
+          "max_class_frac": 0.33111111111111113,
+          "adapt_frac": 0.0
+        },
+        "tent_ungated": {
+          "online_acc": 0.3844444444444444,
+          "pred_class_entropy": 0.6847916343298829,
+          "max_class_frac": 0.5822222222222222,
+          "adapt_frac": 1.0
+        },
+        "eata_entropy_gate": {
+          "online_acc": 0.38333333333333336,
+          "pred_class_entropy": 0.6708142756406853,
+          "max_class_frac": 0.5966666666666667,
+          "adapt_frac": 0.9966666666666667
+        },
+        "ebn_u_gate": {
+          "online_acc": 0.3711111111111111,
+          "pred_class_entropy": 0.731672299938862,
+          "max_class_frac": 0.5155555555555555,
+          "adapt_frac": 0.71
+        },
+        "ebn_uc_gate": {
+          "online_acc": 0.3933333333333333,
+          "pred_class_entropy": 0.8535838676287862,
+          "max_class_frac": 0.3466666666666667,
+          "adapt_frac": 0.6344444444444445
+        }
+      },
+      "1": {
+        "source_frozen": {
+          "online_acc": 0.41333333333333333,
+          "pred_class_entropy": 0.8601958938866542,
+          "max_class_frac": 0.33111111111111113,
+          "adapt_frac": 0.0
+        },
+        "tent_ungated": {
+          "online_acc": 0.38666666666666666,
+          "pred_class_entropy": 0.6689345050779161,
+          "max_class_frac": 0.5844444444444444,
+          "adapt_frac": 1.0
+        },
+        "eata_entropy_gate": {
+          "online_acc": 0.19111111111111112,
+          "pred_class_entropy": 0.5788741073033533,
+          "max_class_frac": 0.47888888888888886,
+          "adapt_frac": 0.9966666666666667
+        },
+        "ebn_u_gate": {
+          "online_acc": 0.3688888888888889,
+          "pred_class_entropy": 0.7518333021122123,
+          "max_class_frac": 0.4911111111111111,
+          "adapt_frac": 0.41333333333333333
+        },
+        "ebn_uc_gate": {
+          "online_acc": 0.37777777777777777,
+          "pred_class_entropy": 0.6453278065624988,
+          "max_class_frac": 0.6177777777777778,
+          "adapt_frac": 0.43777777777777777
+        }
+      }
+    }
+  }
+}

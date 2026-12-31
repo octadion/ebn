@@ -296,7 +296,7 @@ def plot_fig2_continual(
         ax.set_yticklabels([SHORT_LABELS.get(m, m) for m in present])
         ax.invert_yaxis()
         ax.set_xlim(max(0, min(til_m) - 10), 102)
-        ax.set_xlabel("Replay-Free Task-IL Accuracy (\\%, $\\uparrow$)")
+        ax.set_xlabel("Replay-Free Task-IL Accuracy (%, $\\uparrow$)")
         ax.set_title(f"(b) Suite 2B: {primary_title} (TIL)")
 
         # Panel (c): Task Retention Heatmap Comparison (V5 vs Looped_MoE)
@@ -337,15 +337,16 @@ def plot_fig3_reliability(s4: Dict[str, Any], dataset_label: str, fig_dir: Path)
     present = [m for m in ko_order if m in models and "ko1_worst_drop" in models[m]["knockout"]]
     x = np.arange(len(present))
     w = 0.36
-    ko1_m = [models[m]["knockout"]["ko1_worst_drop"]["mean"] * 100.0 for m in present]
-    ko1_s = [models[m]["knockout"]["ko1_worst_drop"]["std"] * 100.0 for m in present]
-    ko2_m = [models[m]["knockout"]["ko2_worst_drop"]["mean"] * 100.0 for m in present]
-    ko2_s = [models[m]["knockout"]["ko2_worst_drop"]["std"] * 100.0 for m in present]
-    ax.bar(x - w / 2, ko1_m, w, yerr=ko1_s, label="KO-1 Worst Drop", color="#56B4E9", edgecolor="#222", capsize=2.5)
-    ax.bar(x + w / 2, ko2_m, w, yerr=ko2_s, label="KO-2 Worst Drop", color="#D55E00", edgecolor="#222", capsize=2.5)
+    ko1_m = np.array([models[m]["knockout"]["ko1_worst_drop"]["mean"] * 100.0 for m in present])
+    ko1_s = np.array([models[m]["knockout"]["ko1_worst_drop"]["std"] * 100.0 for m in present])
+    ko2_m = np.array([models[m]["knockout"]["ko2_worst_drop"]["mean"] * 100.0 for m in present])
+    ko2_s = np.array([models[m]["knockout"]["ko2_worst_drop"]["std"] * 100.0 for m in present])
+    ax.bar(x - w / 2, ko1_m, w, yerr=[np.minimum(ko1_m, ko1_s), ko1_s], label="KO-1 Worst Drop", color="#56B4E9", edgecolor="#222", capsize=2.5)
+    ax.bar(x + w / 2, ko2_m, w, yerr=[np.minimum(ko2_m, ko2_s), ko2_s], label="KO-2 Worst Drop", color="#D55E00", edgecolor="#222", capsize=2.5)
     ax.set_xticks(x)
-    ax.set_xticklabels([SHORT_LABELS.get(m, m) for m in present], rotation=22, ha="right")
-    ax.set_ylabel("Worst-Case Acc Drop (\\%, $\\downarrow$)")
+    ax.set_xticklabels([SHORT_LABELS.get(m, m) for m in present], rotation=24, ha="right")
+    ax.set_ylim(bottom=0.0)
+    ax.set_ylabel("Worst-Case Acc Drop (%, $\\downarrow$)")
     ax.set_title(f"(a) Specialist Knockout ({dataset_label})")
     ax.legend(frameon=False)
 
@@ -387,16 +388,20 @@ def plot_fig3_reliability(s4: Dict[str, Any], dataset_label: str, fig_dir: Path)
                 ym = [v5_tta[bs][key]["online_acc"]["mean"] * 100.0 for bs in bs_list]
                 ys = [v5_tta[bs][key]["online_acc"]["std"] * 100.0 for bs in bs_list]
                 ax.errorbar(xp, ym, yerr=ys, label=lbl, color=col, marker=mk, ls=ls, lw=1.9, capsize=2.5)
-        if "Looped_MoE" in models and "tent_ungated" in models["Looped_MoE"]["tta"].get("1", {}):
+        if "Looped_MoE" in models and "eata_entropy_gate" in models["Looped_MoE"]["tta"].get("1", {}):
             lm_tta = models["Looped_MoE"]["tta"]
-            ym = [lm_tta[bs]["tent_ungated"]["online_acc"]["mean"] * 100.0 for bs in bs_list]
-            ax.plot(xp, ym, label="Looped MoE + TENT", color="#B2182B", marker="v", ls="-.", lw=1.6)
+            ym = [lm_tta[bs]["eata_entropy_gate"]["online_acc"]["mean"] * 100.0 for bs in bs_list]
+            ax.plot(xp, ym, label="Looped MoE + EATA", color="#B2182B", marker="v", ls="-.", lw=1.6)
+        if "TRM_Recursive" in models and "eata_entropy_gate" in models["TRM_Recursive"]["tta"].get("1", {}):
+            trm_tta = models["TRM_Recursive"]["tta"]
+            ym = [trm_tta[bs]["eata_entropy_gate"]["online_acc"]["mean"] * 100.0 for bs in bs_list]
+            ax.plot(xp, ym, label="TRM Recursive + EATA", color="#332288", marker="P", ls=":", lw=1.7)
         ax.set_xticks(xp)
         ax.set_xticklabels([f"bs={b}" for b in bs_list])
         ax.set_xlabel("Wild Stream Mini-Batch Size")
-        ax.set_ylabel("Online Accuracy (\\%, $\\uparrow$)")
+        ax.set_ylabel("Online Accuracy (%, $\\uparrow$)")
         ax.set_title("(c) Anti-Collapse Wild TTA")
-        ax.legend(frameon=False, fontsize=7.0, loc="lower left")
+        ax.legend(frameon=False, fontsize=6.7, loc="lower left")
 
     fig.tight_layout()
     _save_fig(fig, fig_dir, "fig3_metacognitive_reliability")
@@ -425,27 +430,32 @@ def plot_fig4_pareto_and_scope(
         idx += 1
         models = s1a["models"]
         offsets = {
-            "V5_EBN_Full": (-72, -3),
-            "V0_Static_ResMLP": (6, -11),
-            "MoE_TopK": (6, 5),
-            "RIMs": (-34, -12),
-            "Looped_MoE": (7, 2),
-            "V2_multi_agent": (7, -2),
-            "PonderNet": (7, -2),
+            "V5_EBN_Full": (-74, -3),
+            "V5_no_conflict": (7, 5),
+            "V4_no_film": (-66, 2),
+            "V3_exec_only": (7, -9),
+            "V2_multi_agent": (7, 2),
+            "V0_Static_ResMLP": (7, -4),
+            "MoE_TopK": (7, 6),
+            "OpenLoop_AE_MoE": (7, -11),
+            "RIMs": (-32, -13),
+            "Looped_MoE": (7, -2),
+            "TRM_Recursive": (-68, 8),
+            "PonderNet": (7, -3),
             "V1_Blind_Looped": (7, 3),
             "V0_Static_Transformer": (7, 3),
         }
         for m, md in models.items():
             fl = md["mean_flops_ood"]["mean"] / 1e6
             ood = md["ood_mse"]["mean"]
-            sz = 115 if m == "V5_EBN_Full" else 55
+            sz = 120 if m == "V5_EBN_Full" else 52
             mk = "*" if m == "V5_EBN_Full" else "o"
             ax.scatter(fl, ood, s=sz, marker=mk, color=PALETTE.get(m, "#555"), edgecolors="#111", lw=0.7, zorder=4)
             dx, dy = offsets.get(m, (6, 3))
             fw = "bold" if m == "V5_EBN_Full" else "normal"
-            ax.annotate(SHORT_LABELS.get(m, m), (fl, ood), textcoords="offset points", xytext=(dx, dy), fontsize=7.3, fontweight=fw)
+            ax.annotate(SHORT_LABELS.get(m, m), (fl, ood), textcoords="offset points", xytext=(dx, dy), fontsize=7.0, fontweight=fw)
         ax.set_yscale("log")
-        ax.set_xlim(left=0.0)
+        ax.set_xlim(-0.2, 7.8)
         ax.set_xlabel("OOD Compute (MFLOPs / sample $\\downarrow$)")
         ax.set_ylabel("Suite 1A OOD MSE (log $\\downarrow$)")
         ax.set_title("(a) Compute–Accuracy Pareto (Suite 1A)")
@@ -453,7 +463,7 @@ def plot_fig4_pareto_and_scope(
     if s3 is not None:
         ax = axes[idx]
         models = s3["models"]
-        order = ["V0_Static_ResMLP", "PonderNet", "Looped_MoE", "MoE_TopK", "V5_EBN_Full", "V4_no_film"]
+        order = ["V0_Static_ResMLP", "PonderNet", "TRM_Recursive", "Looped_MoE", "MoE_TopK", "OpenLoop_AE_MoE", "V5_EBN_Full"]
         present = [m for m in order if m in models]
         x = np.arange(len(present))
         w = 0.36
@@ -461,11 +471,23 @@ def plot_fig4_pareto_and_scope(
         m3 = [models[m]["ood_3law_mse"]["mean"] for m in present]
         ax.bar(x - w / 2, m1, w, label="1-Law ID MSE", color="#56B4E9", edgecolor="#222")
         ax.bar(x + w / 2, m3, w, label="3-Law Simultaneous OOD MSE", color="#D55E00", edgecolor="#222")
+        if "V5_EBN_Full" in models and "u_1law" in models["V5_EBN_Full"]:
+            v5 = models["V5_EBN_Full"]
+            du = (v5["u_3law"]["mean"] / max(v5["u_1law"]["mean"], 1e-6) - 1.0) * 100.0
+            dc = (v5["c_3law"]["mean"] / max(v5["c_1law"]["mean"], 1e-6) - 1.0) * 100.0
+            ax.text(
+                0.03, 0.72,
+                f"EBN (V5) 1→3 Law Shift:\n$u_{{T^*}}$: +{du:.0f}%, $C_{{T^*}}$: +{dc:.0f}%\n$\\mathbb{{E}}[T]$: {v5['steps_1law']['mean']:.2f}→{v5['steps_3law']['mean']:.2f}",
+                transform=ax.transAxes,
+                fontsize=7.3,
+                bbox=dict(boxstyle="round,pad=0.35", facecolor="#F4F8FB", edgecolor="#0072B2", alpha=0.9),
+            )
         ax.set_xticks(x)
-        ax.set_xticklabels([SHORT_LABELS.get(m, m) for m in present], rotation=22, ha="right")
+        ax.set_xticklabels([SHORT_LABELS.get(m, m) for m in present], rotation=24, ha="right")
+        ax.set_ylim(0, 1.38)
         ax.set_ylabel("1-Step Prediction MSE ($\\downarrow$)")
         ax.set_title("(b) Scope Boundary: Suite 3 Simultaneous Forces")
-        ax.legend(frameon=False, fontsize=7.5)
+        ax.legend(frameon=False, fontsize=7.5, loc="upper right")
 
     fig.tight_layout()
     _save_fig(fig, fig_dir, "fig4_efficiency_and_scope")
@@ -625,6 +647,47 @@ def generate_latex_tables(master: Dict[str, Any], table_dir: Path) -> None:
         lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
         (table_dir / "table4_suite3_scope.tex").write_text("\n".join(lines), encoding="utf-8")
         print(f"  [Table] Saved {table_dir / 'table4_suite3_scope.tex'}")
+
+    # Table 5: Split Conformal Prediction & Wall-Clock Efficiency (Suite 4 CIFAR-10-C)
+    if s4_key is not None:
+        s4 = suites[s4_key]["models"]
+        order = ["V0_Static_ResMLP", "MoE_TopK", "OpenLoop_AE_MoE", "Looped_MoE", "TRM_Recursive", "V2_multi_agent", "V4_no_film", "V5_no_conflict", "V5_EBN_Full"]
+        lines = [
+            r"\begin{table}[t]",
+            r"\centering",
+            r"\caption{Split Conformal Prediction (target $1{-}\alpha{=}0.90$, clean ID vs.\ CIFAR-10-C \texttt{contrast\_fog\_sev2} shift) and Wall-Clock Efficiency (T4 GPU ms/sample \& analytical MFLOPs) on Suite 4 (5 seeds).}",
+            r"\label{tab:conformal_efficiency}",
+            r"\small",
+            r"\begin{tabular}{l c c c c | r r}",
+            r"\toprule",
+            r"Model & Method & Clean Cov & Set Size $\downarrow$ & Shift Cov $\uparrow$ & MFLOPs & Latency (ms) \\",
+            r"\midrule",
+        ]
+        for m in order:
+            if m not in s4:
+                continue
+            md = s4[m]
+            fl = f"{md['flops_per_sample']['mean'] / 1e6:.2f}"
+            lat = f"{md['latency_ms']['mean']:.3f}"
+            lbl = r"\textbf{" + SHORT_LABELS.get(m, m) + "}" if m == "V5_EBN_Full" else SHORT_LABELS.get(m, m)
+            cf = md["conformal"]
+            if m == "V5_EBN_Full":
+                lines.append(r"\midrule")
+                for cm, clbl in (("lac_softmax", "LAC"), ("aps_softmax", "APS"), ("ebn_prop4_scaled", r"\textbf{EBN Prop.~4}")):
+                    if cm in cf:
+                        lines.append(
+                            f"{lbl} & {clbl} & {_fmt_ms(cf[cm]['coverage'], dec=3)} & "
+                            f"{_fmt_ms(cf[cm]['avg_set_size'], dec=2)} & {_fmt_ms(cf[cm]['shift_coverage'], dec=3)} & {fl} & {lat} \\\\"
+                        )
+            else:
+                cm = "lac_softmax"
+                lines.append(
+                    f"{lbl} & LAC & {_fmt_ms(cf[cm]['coverage'], dec=3)} & "
+                    f"{_fmt_ms(cf[cm]['avg_set_size'], dec=2)} & {_fmt_ms(cf[cm]['shift_coverage'], dec=3)} & {fl} & {lat} \\\\"
+                )
+        lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+        (table_dir / "table5_conformal_efficiency.tex").write_text("\n".join(lines), encoding="utf-8")
+        print(f"  [Table] Saved {table_dir / 'table5_conformal_efficiency.tex'}")
 
 
 def parse_args() -> argparse.Namespace:

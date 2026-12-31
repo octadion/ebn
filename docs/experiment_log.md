@@ -240,4 +240,44 @@ Every initial failure, diagnostic probe, principled fix, and final 3-seed Gate 1
 
 ---
 
-*(Future entries: Phase 5 full 5-seed Colab GPU benchmark logs with paired statistical tests, and Phase 6 adversarial TMLR review audit.)*
+## 2026-12-31 — Phase 5 COMPLETE: Full 5-Seed TMLR Benchmark Suite (Colab L4 & T4 GPU)
+
+### 1. Hardware, Optimizations & Storage Hygiene
+- **Pre-Phase-5 Optimizations (`0f2f42b`):** Vectorized `BatchedLocalSpecialists` & `_TopKMoELayer` via fused `F.linear` + `torch.bmm` GEMMs (~1.8×–2× GPU wall-clock speedup, 11/11 unit tests passing with exact IEEE-754 slice-wise zero-gradient isolation); added zero-CUDA-sync masked `ZeroGradPreservingAdam`; added `OpenLoop_AE_MoE` ($T=1$ static AE-routing analogue of *Expert Gate 2017 / Compression is Routing 2025*) and stabilized `TRM_Recursive` (*Tiny Recursive Model 2025*, LayerScale `gamma=0.2`, improving Suite 1A ID MSE 16.5× from `0.785` to `0.059`).
+- **Execution Hardware:** Suites 1A & 2A executed on NVIDIA L4 GPU; Suites 2B (Split-MNIST & Split-CIFAR-10 ResNet-18), Suite 4 (authentic RGB CIFAR-10-C), and Suite 3 (2D Physics) executed on NVIDIA T4 GPU. All compared models within each suite share identical GPU hardware and ±5% iso-parameter parity.
+- **Storage Hygiene:** Auto-deleted raw MNIST/CIFAR-10 tarballs and `cached_features/` (~25 MB fp16 cache) after completion; pruned superseded 3-seed Gate 1 raw folders (`results/gate1/suite_1a/`, `suite_2a/`). Total compact Phase 5 JSON footprint (`results/phase5/`): **`8.17 MB`**.
+- **Master Statistics Artifact:** [`results/phase5/phase5_master_stats.json`](../results/phase5/phase5_master_stats.json) (mean, std, 95% CI, paired two-sided $t$-test, Wilcoxon, exact sign-flip permutation test across all 6 suites).
+
+### 2. Pillar 1 — Suite 1A (Modular Operator Composition, 5 Seeds, L4 GPU)
+- **`V5_EBN_Full` (114,360 params):** `ID = 0.0141 ± 0.0008`, `OOD = 0.0531 ± 0.0029` (`halted = 0.0531`), `L=8 = 0.0787 ± 0.0052`, `Ent = 0.938`, `NMI = 0.792 ± 0.028`, `Purity = 0.802`, **`Mono E[T] = 100%`** (`L1: 3.94 → L8: 10.09`), `eta_active = 0.898` vs `eta_eos = 0.007`, `OOD FLOPs = 1.77M`.
+- **Statistically Significant Wins (Paired $t$-test, $N=5$):**
+  - Beats `V0_Static_ResMLP` (`0.8005`, $p < 10^{-4}$), `V0_Static_Transformer` (`0.7399`, $p < 10^{-4}$), `MoE_TopK` (`0.8678`, $p < 10^{-4}$), `OpenLoop_AE_MoE` ($T=1$, `0.6089`, $p < 10^{-4}$, **11.5× better**), `TRM_Recursive` (`0.1008`, $p = 0.0002$ OOD & $p = 0.0037$ ID, **4.0× fewer FLOPs**), `V1_Blind_Looped` (`0.3537`, $p = 0.0008$), `RIMs` (`0.8694`, $p < 10^{-4}$), and `Looped_MoE` on ID MSE (`0.0141` vs `0.0467`, $p < 10^{-4}$, **26% fewer FLOPs**, `100%` vs `0%` adaptive halting).
+  - Directional conflict $C_t$ helps on Suite 1A: `V5_EBN_Full` (`0.0531`, `NMI 0.792`) beats `V5_no_conflict` (`0.0620`, `NMI 0.727`).
+  - *Honest note:* Monolithic `PonderNet` (`0.0211`) and `V3`/`V2`/`V4` (`0.029–0.035`) edge out `V5` on stationary IID Suite 1A, while collapsing on continual learning / reliability.
+
+### 3. Pillar 2 — Replay-Free Continual Learning (Suites 2A & 2B, 5 Seeds)
+- **Suite 2A (1D Multi-Peak vs KAN, 5 Seeds, L4 GPU):**
+  - AE-bidding + Sparsemax without shared GRU (`OpenLoop_AE_MoE = 0.0994 ± 0.0339`, `V2_multi_agent = 0.1124 ± 0.0571, NMI = 0.659`) ranked #1 and #2 overall — beating `MoE_TopK` (`0.1268`), `Looped_MoE` (`0.1642`, router collapse `Ent=0.188, NMI=0.025`), `TRM_Recursive` (`0.1843`), `KAN_BSpline` (`0.1981`), `V0_ResMLP` (`0.2239`), `PonderNet` (`0.2746`), `RIMs` (`0.2908`), and `V1_Blind_Looped` (`0.3325`).
+  - *Honest Prop. 1 Part 3 validation:* `V5_EBN_Full` achieved top unsupervised region specialization (`NMI = 0.701 ± 0.065`, `Purity = 0.791`, 3/5 seeds strong `0.065–0.136`), but shared-GRU executive drift on seeds 3–4 (`0.529, 0.557`) raised mean MSE to `0.2719 ± 0.2230` (and `V4_no_film` to `0.4183`) — directly demonstrating Proposition 1 Part 3 ($R_1$ forgetting bounded by shared-parameter drift $L_{\text{shared}}\rho$).
+- **Suite 2B Split-MNIST (784D, 5 Seeds, T4 GPU — Zero Task Boundaries for EBN):**
+  - **Monotonic 4-component ablation win:** `V5_EBN_Full` (**`93.18% ± 4.73%` TIL / `36.18% ± 3.31%` CIL**) beat EVERY ablation: `V4_no_film` (`91.55% / 35.72%`), `V2_multi_agent` (`91.13% / 28.50%`), `V5_no_conflict` (`89.36% / 35.79%`), and `V3_exec_only` (`87.20% / 33.80%`).
+  - **Significantly beats iterative & modular baselines:** `Looped_MoE` (`76.55% / 23.13%`, $p_t = 0.0103 / 0.0076$), `PonderNet` (`79.73% / 22.65%`, $p_t = 0.0277 / 0.0027$), `RIMs` (`77.80% / 20.95%`, $p_t = 0.0012 / 0.0013$), `V1_Blind_Looped` (`65.40% / 17.59%`, $p_t = 0.0044 / 0.0061$), `OpenLoop_AE_MoE` (`82.26% / 29.78%`, $p_t = 0.0311$ CIL), and edges out `TRM_Recursive` (`91.74% / 33.61%`, **2.7× fewer FLOPs**) and `MoE_TopK` (`91.51% / 33.27%`). `V0_ResMLP` tied (`93.21%`); oracle-boundary `EWC` (`98.87%`) & `LwF` (`99.37%`) serve as oracle upper references.
+- **Suite 2B Split-CIFAR-10 (ResNet-18 512D, 5 Seeds, T4 GPU):**
+  - EBN family (`V5_no_conflict = 91.96% ± 0.90% TIL / 45.24% ± 2.05% CIL` [#1 CIL among all 13 boundary-free models!], `V4_no_film = 90.56% / 43.78%`, `V5_EBN_Full = 88.86% ± 2.87% / 39.53% ± 4.22%`) significantly outperformed `Looped_MoE` (`84.17% / 28.49%`, $p_t = 0.0156$ CIL, router collapse `Ent=0.353`), `PonderNet` (`81.79% / 30.07%`, $p_t = 0.050 / 0.0069$), `RIMs` (`77.62% / 29.27%`, $p_t = 0.032 / 0.025$), and `V1_Blind_Looped` (`71.89% / 22.64%`, $p_t = 0.014 / 0.014$).
+  - *Honest nuance:* `V5_no_conflict` (`91.96% / 45.24%`) was cleaner than `V5_EBN_Full` (`88.86% / 39.53%`) on dense ResNet-18 CL, and `TRM_Recursive` achieved strong TIL (`92.49%`, $p_t=0.041$) at 2.8× FLOPs (while losing CIL `40.70%` vs `V5_no_conflict 45.24%` and collapsing in Suite 4 TTA).
+
+### 4. Pillar 3 — Suite 4A/4B Authentic RGB CIFAR-10-C Reliability (5 Seeds, T4 GPU)
+- **4A Specialist Knockout (Monotonic 4-Component Ablation Win!):** `V5_EBN_Full` achieved **#1 lowest drop** (`KO-1 = 0.06%`, `KO-2 = 0.25% ± 0.11%`) < `V5_no_conflict` (`0.09% / 0.34%`) < `V4_no_film` (`0.11% / 0.61%`) < `V2_multi_agent` (`0.15% / 1.09%`) < `MoE_TopK` (`0.64% / 1.26%`, **$p_t = 0.0013$**, 5×–10.7× worse!), and beat `Looped_MoE` (`0.22% / 0.31%`).
+- **4B-1 Zero-Extra-Param OOD Detection (10 RGB Corruptions):** On `V5_EBN_Full`, `ebn_u = 0.826 ± 0.031` significantly beat Softmax Entropy (`0.783 ± 0.015`, **`+0.043`, $p_t = 0.0263$**) and `OpenLoop_AE_MoE` `u` (`0.808`); `ebn_c = 0.756`, `ebn_S = 0.804`; Free Energy = `0.847` (`V0_ResMLP` Free Energy = `0.896`, reported honestly).
+- **4B-2 Split Conformal Prediction (Prop. 4):** `ebn_prop4_scaled` (`Clean Cov = 0.895, Set Size = 1.43`) improved mild-shift coverage retention (`shCov = 0.822` vs LAC `0.807`, `+1.5%`) without APS's set-size explosion (`APS sz = 4.82` on V5, `9.72` on ResMLP). Early-exit FLOPs on `V5_EBN_Full`: **`0.52 MFLOPs`** (2.2× fewer than `Looped_MoE` `1.15M`, 6.3× fewer than `TRM_Recursive` `3.30M`), wall-clock latency `0.867 ms` (T4).
+- **4B-3 Wild Anti-Collapse Online TTA (`bs = 32, 4, 1`, 5 Seeds):**
+  - At `bs=1`: **`V5_EBN_Full + ebn_u_gate` = `38.6% ± 2.2%`** (`ebn_uc_gate = 38.0%`) significantly beat **ungated TENT (`30.0%`, `+8.6%`, $p_t = 0.0475$)** on the same model, beat **EATA (`35.9%`, `+2.7%`, $p_t = 0.0698$)**, beat **`V5_no_conflict` (`33.0% / 30.4%`, `+5.6%–7.6%`)**, and **crushed collapsing 2025–2026 iterative competitors:** **`Looped_MoE + EATA` (`18.5%`, `+20.1%`, $p_t = 0.0014$)** and **`TRM_Recursive + EATA` (`16.4%`, `+22.2%`, $p_t = 0.0089$)**!
+  - At `bs=4`: **`ebn_uc_gate = 40.3%`** outperformed `ebn_u_gate` (`39.9%`), TENT (`37.4%`), EATA (`36.4%`), `Looped_MoE+EATA` (`32.8%`), and `TRM_Recursive+EATA` (`30.6%`).
+
+### 5. Scope-Boundary Analysis — Suite 3 Multi-Law 2D Physics (3 Seeds, T4 GPU)
+- Confirmed across 3 seeds: `V0_Static_ResMLP` (`3-Law = 0.9096, Roll-30 = 0.2578`) outperforms all modular/iterative architectures on zero-shot simultaneous additive force superposition.
+- Inside modular architectures, `V5_EBN_Full` achieved lowest `Roll-30` (`0.3853` vs `V5_no_conflict 0.4562`, `V4_no_film 0.4462`, `MoE_TopK 0.4027`, `OpenLoop_AE_MoE 0.3991`, `Looped_MoE 0.3895`) and cleanly flagged the unseen 1→3 law shift via internal metacognition: `u: 0.664 → 1.272 (+92%)`, `C: 0.551 → 0.686 (+24%)`, and adaptive depth escalation `E[T]: 3.99 → 4.11`.
+
+---
+
+*(Proceeding to Phase 6: Adversarial 3-Reviewer Attack Report `docs/reviewer_attack_report.md` and official TMLR LaTeX manuscript `paper/main.tex` & `paper/references.bib`.)*

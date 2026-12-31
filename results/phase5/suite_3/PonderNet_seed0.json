@@ -1,0 +1,30 @@
+{
+  "suite": "suite_3_physics_2d",
+  "model": "PonderNet",
+  "seed": 0,
+  "device": "cuda",
+  "params": 118805,
+  "param_diff_pct": -0.0295,
+  "flops_per_sample": 1365630.0,
+  "latency_ms_per_sample": 0.31846815940070883,
+  "best_val_mse": 0.07450520396232604,
+  "train_wall_time_s": 39.01,
+  "eval_single": {
+    "mse": 0.07126722182546343,
+    "expected_steps": 4.58231946672712
+  },
+  "eval_2law": {
+    "mse": 0.9456172418594361,
+    "expected_steps": 4.72194471359253
+  },
+  "eval_3law": {
+    "mse": 0.9920059061050415,
+    "expected_steps": 4.484763240814209
+  },
+  "rollouts": {
+    "rollout_mse_10": 0.09255075161345303,
+    "rollout_mse_20": 0.18949509637895973,
+    "rollout_mse_30": 0.2733319645281881
+  },
+  "specialization": null
+}
